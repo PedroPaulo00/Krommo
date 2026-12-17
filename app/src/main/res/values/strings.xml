@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Figurinhas</string>
+    <string name="new_pack">Novo pacote</string>
+    <string name="no_packs">Nenhum pacote ainda</string>
+    <string name="pack_name">Nome do pacote</string>
+    <string name="animated">Animado (vídeo/GIF, com ou sem som)</string>
+    <string name="create">Criar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="type_animated">Animado</string>
+    <string name="type_static">Estático</string>
+    <string name="pack_info">%1$s · %2$d/30 figurinhas</string>
+    <string name="add_photo">Adicionar foto</string>
+    <string name="save">Salvar</string>
+    <string name="open_error">Não foi possível abrir o arquivo</string>
+    <string name="add_video">Adicionar vídeo/GIF</string>
+    <string name="pick_video">Escolha um vídeo ou GIF</string>
+    <string name="opening">Abrindo…</string>
+    <string name="start">Início</string>
+    <string name="duration">Duração</string>
+    <string name="trim_info">Início: %1$.1f s · Duração: %2$.1f s</string>
+    <string name="converting">Convertendo… (tentativa %1$d)</string>
+    <string name="save_error">Não foi possível salvar a figurinha</string>
+    <string name="add_whatsapp">Adicionar ao WhatsApp</string>
+    <string name="add_whatsapp_min">Adicionar ao WhatsApp (mínimo de 3)</string>
+    <string name="no_whatsapp">WhatsApp não encontrado</string>
+    <string name="whatsapp_rejected">O WhatsApp recusou o pacote: %1$s</string>
+    <string name="saved_with_sound">Figurinha salva com som</string>
+    <string name="saved_no_audio">Figurinha salva sem som: o arquivo não tem áudio</string>
+    <string name="saved_sound_failed">Figurinha salva sem som: não foi possível converter o áudio</string>
+    <string name="delete">Excluir</string>
+    <string name="delete_sticker_title">Excluir esta figurinha?</string>
+    <string name="delete_below_min">O pacote ficará com menos de 3 figurinhas. Se ele já está no WhatsApp, adicione outra antes de atualizar.</string>
+    <string name="delete_pack_title">Excluir o pacote “%1$s”?</string>
+    <string name="delete_pack_message">Todas as figurinhas dele serão apagadas. Se o pacote já foi adicionado ao WhatsApp, remova-o também por lá.</string>
+    <string name="hint_delete_sticker">Segure uma figurinha para excluir</string>
+    <string name="hint_delete_pack">Segure um pacote para excluir</string>
+</resources>
