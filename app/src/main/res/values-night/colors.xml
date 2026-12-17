@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#0A1A11</color>
+    <color name="surface">#11291B</color>
+    <color name="surface_variant">#183824</color>
+    <color name="outline">#25482F</color>
+    <color name="text">#ECF4E7</color>
+    <color name="text_secondary">#DCE8D8</color>
+    <color name="primary">#98D574</color>
+    <color name="on_primary">#0A2317</color>
+    <color name="accent">#63B457</color>
+    <color name="danger">#F2A097</color>
+    <color name="veil">#800A1A11</color>
+    <color name="ripple">#24ECF4E7</color>
+    <color name="ripple_on_primary">#330A2317</color>
+</resources>

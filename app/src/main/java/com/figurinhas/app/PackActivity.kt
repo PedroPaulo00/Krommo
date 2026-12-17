@@ -1,23 +1,24 @@
 package com.figurinhas.app
 
-import android.app.AlertDialog
+import android.animation.AnimatorInflater
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.content.Context
+import android.content.res.Configuration
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AbsListView
-import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.GridView
 import android.widget.ImageView
 import android.widget.SeekBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.PickVisualMediaRequest
@@ -37,10 +38,12 @@ class PackActivity : ComponentActivity() {
     private val cropView by lazy { findViewById<CropView>(R.id.cropView) }
     private val cropScreen by lazy { findViewById<View>(R.id.cropScreen) }
     private val trimScreen by lazy { findViewById<View>(R.id.trimScreen) }
-    private val preview by lazy { findViewById<ImageView>(R.id.preview) }
+    private val preview by lazy { findViewById<ThumbView>(R.id.preview) }
     private val startBar by lazy { findViewById<SeekBar>(R.id.startBar) }
     private val durationBar by lazy { findViewById<SeekBar>(R.id.durationBar) }
-    private val trimInfo by lazy { findViewById<TextView>(R.id.trimInfo) }
+    private val trimStatus by lazy { findViewById<TextView>(R.id.trimStatus) }
+    private val attempts by lazy { findViewById<AttemptsBar>(R.id.attempts) }
+    private val noticeView by lazy { findViewById<TextView>(R.id.notice) }
     private val saveClip by lazy { findViewById<Button>(R.id.saveClip) }
     private val add by lazy { findViewById<Button>(R.id.add) }
 
@@ -53,6 +56,13 @@ class PackActivity : ComponentActivity() {
     private var minTenths = 0
     private val startTenths get() = startBar.progress
     private val durationTenths get() = minTenths + durationBar.progress
+
+    private var sheet: Sheet? = null
+    private val hideNotice = Runnable { noticeView.visibility = View.GONE }
+
+    /** Só a prévia pedida por último interessa. */
+    @Volatile
+    private var previewRequest = 0
 
     /** Conversão em andamento; ligar a flag cancela. */
     private var job: AtomicBoolean? = null
@@ -73,13 +83,16 @@ class PackActivity : ComponentActivity() {
         val error = result.data?.getStringExtra("validation_error")
         if (result.resultCode == RESULT_CANCELED && error != null) {
             Log.e("Figurinhas", "validation_error: $error")
-            toast(getString(R.string.whatsapp_rejected, error))
+            showNotice(getString(R.string.whatsapp_rejected, error))
         }
     }
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Theming.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_pack)
+        Theming.applyBackground(this)
         pack = store.get(intent.getStringExtra("packId") ?: "") ?: return finish()
 
         onBackPressedDispatcher.addCallback(this, cancelOnBack)
@@ -87,15 +100,25 @@ class PackActivity : ComponentActivity() {
             val type = if (pack.animated) PickVisualMedia.ImageAndVideo else PickVisualMedia.ImageOnly
             picker.launch(PickVisualMediaRequest(type))
         }
-        findViewById<GridView>(R.id.grid).setOnItemLongClickListener { _, _, position, _ ->
-            askDelete(pack.stickers[position])
+        val grid = findViewById<GridView>(R.id.grid)
+        grid.emptyView = findViewById(R.id.empty)
+        grid.adapter = adapter
+        val topLine = findViewById<View>(R.id.topLine)
+        val bottomLine = findViewById<View>(R.id.bottomLine)
+        grid.viewTreeObserver.addOnPreDrawListener {
+            topLine.visibility = if (grid.isShown && grid.canScrollVertically(-1)) View.VISIBLE else View.INVISIBLE
+            bottomLine.visibility = if (grid.isShown && grid.canScrollVertically(1)) View.VISIBLE else View.INVISIBLE
             true
         }
+        findViewById<View>(R.id.more).setOnClickListener { showOptions() }
         findViewById<View>(R.id.whatsapp).setOnClickListener { addToWhatsApp() }
         findViewById<View>(R.id.cancel).setOnClickListener { closeCrop() }
         findViewById<View>(R.id.save).setOnClickListener { saveSticker() }
         findViewById<View>(R.id.cancelClip).setOnClickListener { closeTrim() }
         saveClip.setOnClickListener { saveAnimation() }
+        noticeView.setOnClickListener { hideNotice.run() }
+        attempts.total = Converter.maxAttempts
+        fitHeaders()
 
         val onSeek = object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) = updateTrim()
@@ -104,69 +127,146 @@ class PackActivity : ComponentActivity() {
         }
         startBar.setOnSeekBarChangeListener(onSeek)
         durationBar.setOnSeekBarChangeListener(onSeek)
-        show()
+        refresh()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        fitHeaders()
     }
 
     override fun onDestroy() {
+        noticeView.removeCallbacks(hideNotice)
+        sheet?.dismiss()
         cancelJob()
         worker.shutdown()
         super.onDestroy()
     }
 
-    private fun show() {
+    private fun refresh() {
         val type = getString(if (pack.animated) R.string.type_animated else R.string.type_static)
         findViewById<TextView>(R.id.name).text = pack.name
         findViewById<TextView>(R.id.info).text = getString(R.string.pack_info, type, pack.stickers.size)
-        findViewById<View>(R.id.hint).visibility = if (pack.stickers.isEmpty()) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.more).contentDescription = getString(R.string.pack_options, pack.name)
+        findViewById<TextView>(R.id.emptyHelp)
+            .setText(if (pack.animated) R.string.no_stickers_animated else R.string.no_stickers_static)
+
+        val ready = pack.stickers.size >= 3
+        findViewById<Button>(R.id.whatsapp).apply {
+            isEnabled = ready
+            setText(if (ready) R.string.add_whatsapp else R.string.add_whatsapp_min)
+        }
+        // um só botão principal: adicionar figurinha até completar 3, depois o do WhatsApp
+        add.setBackgroundResource(if (ready) R.drawable.button_secondary else R.drawable.button_primary)
+        add.setTextColor(getColorStateList(if (ready) R.color.button_text_secondary else R.color.button_text_primary))
         add.setText(if (pack.animated) R.string.add_video else R.string.add_photo)
         add.visibility = if (pack.stickers.size < 30) View.VISIBLE else View.GONE
 
-        findViewById<Button>(R.id.whatsapp).apply {
-            isEnabled = pack.stickers.size >= 3
-            setText(if (isEnabled) R.string.add_whatsapp else R.string.add_whatsapp_min)
-        }
+        adapter.notifyDataSetChanged()
+    }
 
-        val dir = store.dir(pack.id)
-        findViewById<GridView>(R.id.grid).adapter =
-            object : ArrayAdapter<Sticker>(this, 0, pack.stickers) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val view = convertView as ImageView? ?: ImageView(context).apply {
-                        val side = (parent as GridView).columnWidth
-                        layoutParams = AbsListView.LayoutParams(side, side)
-                    }
-                    // nas animadas mostra o primeiro quadro
-                    val options = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    view.setImageBitmap(
-                        BitmapFactory.decodeFile(File(dir, getItem(position)!!.file).path, options)
-                    )
-                    return view
-                }
+    private val adapter = object : BaseAdapter() {
+        override fun getCount() = if (::pack.isInitialized) pack.stickers.size else 0
+        override fun getItem(position: Int) = pack.stickers[position]
+        override fun getItemId(position: Int) = position.toLong()
+
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val view = convertView as ThumbView? ?: newCell()
+            val sticker = pack.stickers[position]
+            view.show(File(store.dir(pack.id), sticker.file))
+            view.contentDescription = getString(R.string.sticker_number, position + 1)
+            view.setOnClickListener { askDelete(sticker) }
+            view.setOnLongClickListener {
+                askDelete(sticker)
+                true
             }
+            return view
+        }
+    }
+
+    private fun newCell() = ThumbView(this, null).apply {
+        layoutParams = AbsListView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        setBackgroundResource(R.drawable.thumb)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        foreground = getDrawable(R.drawable.row_ripple)
+        stateListAnimator = AnimatorInflater.loadStateListAnimator(context, R.animator.press)
+    }
+
+    // --- opções do pacote ---
+
+    private fun showSheet(layout: Int, setup: Sheet.() -> Unit) {
+        sheet?.dismiss()
+        sheet = Sheet(this, layout).apply(setup).also { it.show() }
+    }
+
+    private fun showOptions() = showSheet(R.layout.sheet_pack) {
+        title(pack.name)
+        onClick(R.id.rename) { askRename() }
+        onClick(R.id.delete) { askDeletePack() }
+    }
+
+    private fun askRename() = showSheet(R.layout.sheet_name) {
+        rename(pack.name) { name ->
+            // o WhatsApp só relê o pacote se a versão mudar
+            val updated = pack.copy(name = name, version = pack.version + 1)
+            store.save(updated)
+            pack = updated
+            refresh()
+        }
+    }
+
+    private fun askDeletePack() = showSheet(R.layout.sheet_delete) {
+        title(getString(R.string.delete_pack_title, pack.name))
+        onClick(R.id.confirm) {
+            store.delete(pack.id)
+            finish()
+        }
+    }
+
+    // --- recorte e trecho ---
+
+    /** Mostra o recorte ou o trecho no lugar da tela do pacote; null volta para ela. */
+    private fun showScreen(screen: View?) {
+        findViewById<View>(R.id.packScreen).visibility = if (screen == null) View.VISIBLE else View.INVISIBLE
+        cropScreen.visibility = if (screen == cropScreen) View.VISIBLE else View.GONE
+        trimScreen.visibility = if (screen == trimScreen) View.VISIBLE else View.GONE
+        cancelOnBack.isEnabled = screen != null
+    }
+
+    /** Com o celular deitado os títulos saem, para sobrar espaço para a imagem. */
+    private fun fitHeaders() {
+        val visibility = if (resources.configuration.screenHeightDp < 500) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.cropHeader).visibility = visibility
+        findViewById<View>(R.id.trimHeader).visibility = visibility
     }
 
     // --- foto ---
 
     private fun openPhoto(uri: Uri) {
         add.isEnabled = false
+        add.setText(R.string.opening)
         worker.execute {
             val image = runCatching { Converter.load(contentResolver, uri) }.getOrNull()
             runOnUiThread {
                 add.isEnabled = true
-                if (image == null) toast(getString(R.string.open_error)) else openCrop(image)
+                add.setText(R.string.add_photo)
+                if (image == null) showNotice(getString(R.string.open_error)) else openCrop(image)
             }
         }
     }
 
     private fun openCrop(image: Bitmap) {
+        hideNotice.run()
         cropView.setImage(image)
-        cropScreen.visibility = View.VISIBLE
-        cancelOnBack.isEnabled = true
+        showScreen(cropScreen)
     }
 
     private fun closeCrop() {
-        cropScreen.visibility = View.GONE
+        if (cropScreen.visibility != View.VISIBLE) return
+        showScreen(null)
         cropView.setImage(null)
-        cancelOnBack.isEnabled = false
     }
 
     private fun saveSticker() {
@@ -180,17 +280,17 @@ class PackActivity : ComponentActivity() {
             addToPack(name)
         } catch (e: Exception) {
             File(dir, name).delete()
-            return toast(getString(R.string.save_error))
+            return showNotice(getString(R.string.save_error))
         }
         closeCrop()
-        show()
+        refresh()
     }
 
     // --- vídeo/GIF ---
 
     private fun openVideo(uri: Uri) {
         val mime = contentResolver.getType(uri).orEmpty()
-        if (!mime.startsWith("video/") && mime != "image/gif") return toast(getString(R.string.pick_video))
+        if (!mime.startsWith("video/") && mime != "image/gif") return showNotice(getString(R.string.pick_video))
         add.isEnabled = false
         add.setText(R.string.opening)
         worker.execute {
@@ -204,7 +304,7 @@ class PackActivity : ComponentActivity() {
             runOnUiThread {
                 add.isEnabled = true
                 add.setText(R.string.add_video)
-                if (total == null) toast(getString(R.string.open_error)) else openTrim(total)
+                if (total == null) showNotice(getString(R.string.open_error)) else openTrim(total)
             }
         }
     }
@@ -217,32 +317,39 @@ class PackActivity : ComponentActivity() {
         durationBar.progress = durationBar.max
         startBar.progress = 0
         updateTrim()
-        preview.setImageDrawable(null)
-        trimScreen.visibility = View.VISIBLE
-        cancelOnBack.isEnabled = true
+        preview.loaded(null)
+        hideNotice.run()
+        showScreen(trimScreen)
         loadPreview()
     }
 
     private fun updateTrim() {
         startBar.max = totalTenths - durationTenths
-        trimInfo.text = getString(R.string.trim_info, startTenths / 10f, durationTenths / 10f)
+        startBar.isEnabled = startBar.max > 0 // duração = vídeo inteiro: não há início para escolher
+        startBar.alpha = if (startBar.isEnabled) 1f else 0.4f
+        findViewById<TextView>(R.id.startValue).text = getString(R.string.seconds_value, startTenths / 10f)
+        findViewById<TextView>(R.id.durationValue).text = getString(R.string.seconds_value, durationTenths / 10f)
     }
 
     private fun loadPreview() {
         val start = startTenths / 10.0
+        val request = ++previewRequest
+        preview.loading()
         worker.execute {
+            if (request != previewRequest) return@execute
             val png = File(cacheDir, "preview.png")
             val frame = runCatching {
                 Converter.extractFrame(input, start, Converter.STICKER_SIZE, png)
                 BitmapFactory.decodeFile(png.path)
             }.getOrNull()
-            runOnUiThread { preview.setImageBitmap(frame) }
+            runOnUiThread { if (request == previewRequest) preview.loaded(frame) }
         }
     }
 
     private fun saveAnimation() {
         val cancelled = AtomicBoolean()
         job = cancelled
+        hideNotice.run()
         setConverting(true)
         val start = startTenths / 10.0
         val duration = durationTenths / 10.0
@@ -259,9 +366,13 @@ class PackActivity : ComponentActivity() {
                 if (first) Converter.extractFrame(input, start, Converter.TRAY_SIZE, File(dir, "tray.png"))
                 Converter.saveAnimation(input, start, duration, File(dir, name), cancelled) { attempt ->
                     runOnUiThread {
-                        if (!cancelled.get()) trimInfo.text = getString(R.string.converting, attempt)
+                        if (!cancelled.get()) {
+                            attempts.current = attempt
+                            trimStatus.text = getString(R.string.attempt, attempt, Converter.maxAttempts)
+                        }
                     }
                 }
+                runOnUiThread { if (!cancelled.get()) trimStatus.setText(R.string.converting_sound) }
                 // o som é opcional: se falhar, a figurinha é salva muda e o usuário é avisado
                 runCatching { Converter.saveSound(input, start, duration, File(dir, soundName)) }
                     .onSuccess {
@@ -289,22 +400,25 @@ class PackActivity : ComponentActivity() {
                 if (sound == null) File(dir, soundName).delete()
                 if (error == null) {
                     closeTrim()
-                    show()
-                    toast(getString(note))
+                    refresh()
+                    showNotice(getString(note))
                 } else {
                     File(dir, name).delete()
                     File(dir, soundName).delete()
                     // o Converter já explica o motivo nos IllegalStateException
-                    toast((error as? IllegalStateException)?.message ?: getString(R.string.save_error))
+                    showNotice((error as? IllegalStateException)?.message ?: getString(R.string.save_error))
                 }
             }
         }
     }
 
     private fun setConverting(converting: Boolean) {
-        saveClip.isEnabled = !converting
-        startBar.isEnabled = !converting
-        durationBar.isEnabled = !converting
+        findViewById<View>(R.id.trimControls).visibility = if (converting) View.INVISIBLE else View.VISIBLE
+        findViewById<View>(R.id.converting).visibility = if (converting) View.VISIBLE else View.INVISIBLE
+        // convertendo, o único botão é o de cancelar
+        saveClip.visibility = if (converting) View.GONE else View.VISIBLE
+        attempts.current = 0
+        trimStatus.setText(R.string.preparing)
         trimScreen.keepScreenOn = converting
         if (!converting) updateTrim()
     }
@@ -320,20 +434,16 @@ class PackActivity : ComponentActivity() {
         if (trimScreen.visibility != View.VISIBLE) return
         cancelJob()
         setConverting(false)
-        trimScreen.visibility = View.GONE
-        cancelOnBack.isEnabled = false
+        showScreen(null)
     }
 
     // --- excluir ---
 
-    private fun askDelete(sticker: Sticker) {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.delete_sticker_title)
-            // um pacote já adicionado ao WhatsApp deixa de ser válido com menos de 3
-            .setMessage(if (pack.stickers.size == 3) getString(R.string.delete_below_min) else null)
-            .setPositiveButton(R.string.delete) { _, _ -> delete(sticker) }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+    private fun askDelete(sticker: Sticker) = showSheet(R.layout.sheet_sticker) {
+        findViewById<ThumbView>(R.id.sticker).show(File(store.dir(pack.id), sticker.file))
+        // um pacote já adicionado ao WhatsApp deixa de ser válido com menos de 3
+        findViewById<View>(R.id.message).visibility = if (pack.stickers.size == 3) View.VISIBLE else View.GONE
+        onClick(R.id.confirm) { delete(sticker) }
     }
 
     private fun delete(sticker: Sticker) {
@@ -350,7 +460,7 @@ class PackActivity : ComponentActivity() {
             BitmapFactory.decodeFile(File(dir, next.file).path)
                 ?.let { Converter.saveTrayIcon(it, File(dir, StickerProvider.TRAY_ICON)) }
         }
-        show()
+        refresh()
     }
 
     // --- WhatsApp ---
@@ -368,7 +478,7 @@ class PackActivity : ComponentActivity() {
         try {
             whatsapp.launch(intent)
         } catch (e: ActivityNotFoundException) {
-            toast(getString(R.string.no_whatsapp))
+            showNotice(getString(R.string.no_whatsapp))
         }
     }
 
@@ -385,5 +495,10 @@ class PackActivity : ComponentActivity() {
         pack = updated
     }
 
-    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    private fun showNotice(text: String) {
+        noticeView.removeCallbacks(hideNotice)
+        noticeView.text = text
+        noticeView.visibility = View.VISIBLE
+        noticeView.postDelayed(hideNotice, 6000)
+    }
 }

@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Figurinhas</string>
+    <string name="app_name">Krommo</string>
     <string name="new_pack">Novo pacote</string>
     <string name="no_packs">Nenhum pacote ainda</string>
     <string name="pack_name">Nome do pacote</string>
-    <string name="animated">Animado (vídeo/GIF, com ou sem som)</string>
     <string name="create">Criar</string>
     <string name="cancel">Cancelar</string>
     <string name="type_animated">Animado</string>
@@ -18,8 +17,6 @@
     <string name="opening">Abrindo…</string>
     <string name="start">Início</string>
     <string name="duration">Duração</string>
-    <string name="trim_info">Início: %1$.1f s · Duração: %2$.1f s</string>
-    <string name="converting">Convertendo… (tentativa %1$d)</string>
     <string name="save_error">Não foi possível salvar a figurinha</string>
     <string name="add_whatsapp">Adicionar ao WhatsApp</string>
     <string name="add_whatsapp_min">Adicionar ao WhatsApp (mínimo de 3)</string>
@@ -33,6 +30,28 @@
     <string name="delete_below_min">O pacote ficará com menos de 3 figurinhas. Se ele já está no WhatsApp, adicione outra antes de atualizar.</string>
     <string name="delete_pack_title">Excluir o pacote “%1$s”?</string>
     <string name="delete_pack_message">Todas as figurinhas dele serão apagadas. Se o pacote já foi adicionado ao WhatsApp, remova-o também por lá.</string>
-    <string name="hint_delete_sticker">Segure uma figurinha para excluir</string>
-    <string name="hint_delete_pack">Segure um pacote para excluir</string>
+    <string name="no_packs_help">Crie um pacote, junte pelo menos 3 figurinhas e adicione ao WhatsApp.</string>
+    <string name="pack_type">Tipo (não dá para mudar depois)</string>
+    <string name="choose_static">Estático, feito de fotos</string>
+    <string name="choose_animated">Animado, feito de vídeos e GIFs, com ou sem som</string>
+    <string name="pack_options">Opções do pacote %1$s</string>
+    <string name="rename">Renomear</string>
+    <string name="rename_pack">Renomear pacote</string>
+    <string name="appearance">Aparência</string>
+    <string name="mode_system">Igual ao sistema</string>
+    <string name="mode_light">Claro</string>
+    <string name="mode_dark">Escuro</string>
+    <string name="no_stickers">Nenhuma figurinha ainda</string>
+    <string name="no_stickers_static">Adicione uma foto e ajuste o recorte. São precisas 3 figurinhas para enviar ao WhatsApp.</string>
+    <string name="no_stickers_animated">Adicione um vídeo ou GIF e escolha o trecho. São precisas 3 figurinhas para enviar ao WhatsApp.</string>
+    <string name="sticker_number">Figurinha %1$d</string>
+    <string name="crop_title">Recortar foto</string>
+    <string name="crop_help">Arraste para mover. Use dois dedos para aproximar.</string>
+    <string name="trim_title">Escolher trecho</string>
+    <string name="trim_help">A prévia mostra o primeiro quadro, já cortado no centro.</string>
+    <string name="seconds_value">%1$.1f s</string>
+    <string name="preparing">Preparando…</string>
+    <string name="attempt">Tentativa %1$d de até %2$d</string>
+    <string name="converting_sound">Convertendo o som…</string>
+    <string name="converting_help">A figurinha precisa caber em 500 KB. Se passar, tentamos de novo com um pouco menos de qualidade.</string>
 </resources>

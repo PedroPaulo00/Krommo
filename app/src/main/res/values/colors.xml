@@ -1,4 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#6A3FD1</color>
+    <color name="background">#F5F8F1</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_variant">#E6EFDC</color>
+    <color name="outline">#D5E1C9</color>
+    <color name="text">#0A2317</color>
+    <color name="text_secondary">#23402E</color>
+    <color name="primary">#1A5D34</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="accent">#7DB45E</color>
+    <color name="danger">#A8322A</color>
+    <color name="veil">#59F5F8F1</color>
+    <color name="ripple">#1F0A2317</color>
+    <color name="ripple_on_primary">#33FFFFFF</color>
+    <color name="ic_launcher_background">#123A25</color>
 </resources>

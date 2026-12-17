@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_margin="12dp"
+    android:background="@drawable/card"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:id="@+id/title"
+            style="@style/Text.Name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:text="@string/appearance" />
+
+        <RadioGroup
+            android:id="@+id/modes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp">
+
+            <RadioButton
+                android:id="@+id/modeSystem"
+                style="@style/Choice"
+                android:text="@string/mode_system" />
+
+            <RadioButton
+                android:id="@+id/modeLight"
+                style="@style/Choice"
+                android:text="@string/mode_light" />
+
+            <RadioButton
+                android:id="@+id/modeDark"
+                style="@style/Choice"
+                android:text="@string/mode_dark" />
+        </RadioGroup>
+    </LinearLayout>
+</ScrollView>

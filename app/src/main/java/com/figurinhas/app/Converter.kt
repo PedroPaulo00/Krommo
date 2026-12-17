@@ -43,6 +43,9 @@ object Converter {
         Triple(8, 5, 320), Triple(6, 8, 320), Triple(5, 0, 256), Triple(5, 0, 160), Triple(4, 0, 112),
     )
 
+    /** Quantas vezes [saveAnimation] pode converter antes de desistir. */
+    val maxAttempts get() = ATTEMPTS.size
+
     /** Abre a foto já na orientação certa, reduzida para no máximo ~2048 px. */
     fun load(resolver: ContentResolver, uri: Uri): Bitmap {
         if (Build.VERSION.SDK_INT >= 28) {
