@@ -4,5 +4,5 @@ pluginManagement {
 dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
-rootProject.name = "GeradorFigurinhas"
+rootProject.name = "Krommo"
 include(":app")
