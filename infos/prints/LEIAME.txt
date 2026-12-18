@@ -1,0 +1,3 @@
+Coloque aqui as capturas de tela do app (PNG), por exemplo:
+1-tela-inicial.png, 2-pacote.png, 3-recorte.png, 4-trecho-video.png, 5-tema-escuro.png
+Depois liste os nomes em projeto.json, se o portfolio ler esse arquivo.

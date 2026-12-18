@@ -10,7 +10,7 @@
     <color name="on_primary">#0A2317</color>
     <color name="accent">#63B457</color>
     <color name="danger">#F2A097</color>
-    <color name="veil">#800A1A11</color>
+    <color name="veil">#990A1A11</color>
     <color name="ripple">#24ECF4E7</color>
     <color name="ripple_on_primary">#330A2317</color>
 </resources>

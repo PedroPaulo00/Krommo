@@ -30,7 +30,7 @@
     <string name="delete_below_min">O pacote ficará com menos de 3 figurinhas. Se ele já está no WhatsApp, adicione outra antes de atualizar.</string>
     <string name="delete_pack_title">Excluir o pacote “%1$s”?</string>
     <string name="delete_pack_message">Todas as figurinhas dele serão apagadas. Se o pacote já foi adicionado ao WhatsApp, remova-o também por lá.</string>
-    <string name="no_packs_help">Crie um pacote, junte pelo menos 3 figurinhas e adicione ao WhatsApp.</string>
+    <string name="no_packs_help">Crie um pacote no botão abaixo, junte pelo menos 3 figurinhas e adicione ao WhatsApp.</string>
     <string name="pack_type">Tipo (não dá para mudar depois)</string>
     <string name="choose_static">Estático, feito de fotos</string>
     <string name="choose_animated">Animado, feito de vídeos e GIFs, com ou sem som</string>

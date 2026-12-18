@@ -1,0 +1,19 @@
+{
+  "nome": "Krommo",
+  "subtitulo": "Gerador de figurinhas para WhatsApp",
+  "resumo": "App Android que converte fotos, vídeos e GIFs em figurinhas do WhatsApp, incluindo animadas e com som, e adiciona o pacote direto ao WhatsApp.",
+  "plataforma": "Android (Kotlin nativo)",
+  "tecnologias": ["Kotlin", "Android SDK", "FFmpegKit", "ContentProvider", "XML Views"],
+  "destaques": [
+    "Figurinhas estáticas, animadas e com som",
+    "Compressão automática dentro dos limites do WhatsApp",
+    "Tema claro e escuro com interface e animações próprias"
+  ],
+  "versao": "0.1",
+  "imagens": {
+    "logo": "imagens/logo.png",
+    "icone": "imagens/icone.png",
+    "prints": "prints/"
+  },
+  "descricao_completa": "descricao.md"
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- escala de espaçamento: 4, 8, 12, 16, 20 -->
+    <dimen name="space_1">4dp</dimen>
+    <dimen name="space_2">8dp</dimen>
+    <dimen name="space_3">12dp</dimen>
+    <dimen name="space_4">16dp</dimen>
+    <dimen name="space_5">20dp</dimen>
+    <!-- margem lateral das telas e folgas dos botões (os botões já têm 4dp de folga no fundo) -->
+    <dimen name="gutter">16dp</dimen>
+
+    <!-- três raios -->
+    <dimen name="radius_thumb">10dp</dimen>
+    <dimen name="radius_control">16dp</dimen>
+    <dimen name="radius_card">20dp</dimen>
+</resources>

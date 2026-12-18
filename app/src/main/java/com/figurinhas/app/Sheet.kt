@@ -28,9 +28,11 @@ class Sheet(activity: Activity, layout: Int) : Dialog(activity, R.style.Sheet) {
         findViewById<TextView>(R.id.title).text = text
     }
 
-    /** Fecha a folha e executa a ação. */
-    fun onClick(id: Int, action: () -> Unit) = findViewById<View>(id).setOnClickListener {
+    /** Fecha a folha e executa a ação, com o toque [haptic] (feito antes de fechar, enquanto a janela existe). */
+    fun onClick(id: Int, haptic: (View) -> Unit = Haptics::tap, action: () -> Unit) =
+        findViewById<View>(id).setOnClickListener {
         if (!isShowing) return@setOnClickListener // toque duplo
+        haptic(it)
         dismiss()
         action()
     }
@@ -44,7 +46,6 @@ class Sheet(activity: Activity, layout: Int) : Dialog(activity, R.style.Sheet) {
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable) {
                 confirm.isEnabled = s.isNotBlank()
-                confirm.alpha = if (confirm.isEnabled) 1f else 0.5f // para não parecer o Cancelar
             }
         })
         field.setText(initial)
@@ -53,7 +54,7 @@ class Sheet(activity: Activity, layout: Int) : Dialog(activity, R.style.Sheet) {
             if (action == EditorInfo.IME_ACTION_DONE && confirm.isEnabled) confirm.performClick()
             true
         }
-        onClick(R.id.confirm) { onConfirm(field.text.toString().trim()) }
+        onClick(R.id.confirm, Haptics::confirm) { onConfirm(field.text.toString().trim()) }
         field.requestFocus()
         window!!.setSoftInputMode(SOFT_INPUT_ADJUST_RESIZE or SOFT_INPUT_STATE_VISIBLE)
     }

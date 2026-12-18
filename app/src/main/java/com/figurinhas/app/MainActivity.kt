@@ -6,6 +6,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.view.animation.DecelerateInterpolator
 import android.widget.BaseAdapter
 import android.widget.ListView
 import android.widget.RadioButton
@@ -17,6 +19,8 @@ class MainActivity : Activity() {
     private val store by lazy { PackStore(this) }
     private var packs = emptyList<Pack>()
     private var sheet: Sheet? = null
+    private val list by lazy { findViewById<ListView>(R.id.list) }
+    private var shown = false
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Theming.wrap(base))
 
@@ -24,8 +28,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         Theming.applyBackground(this)
+        Theming.fadeIn(this)
 
-        val list = findViewById<ListView>(R.id.list)
         list.emptyView = findViewById(R.id.empty)
         list.adapter = adapter
         // a cada quadro: cobre rolagem, exclusão e giro da tela
@@ -37,12 +41,17 @@ class MainActivity : Activity() {
             true
         }
         findViewById<View>(R.id.newPack).setOnClickListener { askNewPack() }
-        findViewById<View>(R.id.appearance).setOnClickListener { askAppearance() }
+        findViewById<View>(R.id.appearance).setOnClickListener {
+            Haptics.tap(it)
+            askAppearance()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        refresh()
+        // ao voltar de outra tela, pacote novo entra com fade; na primeira vez, sem animação
+        if (shown) animateChange { refresh() } else refresh()
+        shown = true
     }
 
     override fun onDestroy() {
@@ -55,10 +64,70 @@ class MainActivity : Activity() {
         adapter.notifyDataSetChanged()
     }
 
+    /**
+     * Executa [change] (que atualiza a lista) animando o resultado: cards que já existiam deslizam
+     * da posição antiga, os novos entram com fade e o nome renomeado faz fade. Só alpha/translation.
+     */
+    private fun animateChange(change: () -> Unit) {
+        val firstId = list.firstVisiblePosition
+        val before = HashMap<Long, Pair<Int, String>>()
+        for (i in 0 until list.childCount) {
+            val pack = packs.getOrNull(firstId + i) ?: continue
+            before[adapter.getItemId(firstId + i)] = list.getChildAt(i).top to pack.name
+        }
+        change()
+        val empty = findViewById<View>(R.id.empty)
+        if (packs.isEmpty() && before.isNotEmpty()) {
+            empty.alpha = 0f
+            empty.animate().alpha(1f).setDuration(220).start()
+        }
+        list.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                list.viewTreeObserver.removeOnPreDrawListener(this)
+                val start = list.firstVisiblePosition
+                for (i in 0 until list.childCount) {
+                    val pack = packs.getOrNull(start + i) ?: continue
+                    val card = list.getChildAt(i)
+                    val old = before[adapter.getItemId(start + i)]
+                    when {
+                        old == null -> {
+                            card.alpha = 0f
+                            card.animate().alpha(1f).setDuration(200).start()
+                        }
+                        old.first != card.top -> {
+                            card.translationY = (old.first - card.top).toFloat()
+                            card.animate().translationY(0f).setDuration(240)
+                                .setInterpolator(DecelerateInterpolator()).start()
+                        }
+                    }
+                    if (old != null && old.second != pack.name) {
+                        card.findViewById<View>(R.id.name).apply {
+                            alpha = 0f
+                            animate().alpha(1f).setDuration(200).start()
+                        }
+                    }
+                }
+                return true
+            }
+        })
+    }
+
+    /** O card sai com fade antes de [change] remover a linha. */
+    private fun animateRemoval(pack: Pack, change: () -> Unit) {
+        val index = packs.indexOf(pack) - list.firstVisiblePosition
+        val card = list.getChildAt(index)
+        if (card == null) return change()
+        card.animate().alpha(0f).setDuration(180).withEndAction {
+            card.alpha = 1f
+            animateChange(change)
+        }.start()
+    }
+
     private val adapter = object : BaseAdapter() {
         override fun getCount() = packs.size
         override fun getItem(position: Int) = packs[position]
-        override fun getItemId(position: Int) = position.toLong()
+        override fun getItemId(position: Int) = packs[position].id.hashCode().toLong()
+        override fun hasStableIds() = true
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val card = convertView ?: layoutInflater.inflate(R.layout.item_pack, parent, false)
@@ -68,10 +137,14 @@ class MainActivity : Activity() {
             card.findViewById<TextView>(R.id.info).text = getString(R.string.pack_info, type, pack.stickers.size)
             card.findViewById<View>(R.id.more).apply {
                 contentDescription = getString(R.string.pack_options, pack.name)
-                setOnClickListener { showOptions(pack) }
+                setOnClickListener {
+                    Haptics.tap(it)
+                    showOptions(pack)
+                }
             }
             card.setOnClickListener { open(pack) }
             card.setOnLongClickListener {
+                Haptics.tap(it)
                 showOptions(pack)
                 true
             }
@@ -108,15 +181,17 @@ class MainActivity : Activity() {
         rename(pack.name) { name ->
             // o WhatsApp só relê o pacote se a versão mudar
             store.save(pack.copy(name = name, version = pack.version + 1))
-            refresh()
+            animateChange { refresh() }
         }
     }
 
     private fun askDelete(pack: Pack) = showSheet(R.layout.sheet_delete) {
         title(getString(R.string.delete_pack_title, pack.name))
-        onClick(R.id.confirm) {
-            store.delete(pack.id)
-            refresh()
+        onClick(R.id.confirm, Haptics::warn) {
+            animateRemoval(pack) {
+                store.delete(pack.id)
+                refresh()
+            }
         }
     }
 
@@ -129,7 +204,7 @@ class MainActivity : Activity() {
         val current = Theming.mode(this@MainActivity)
         findViewById<RadioGroup>(R.id.modes).check(ids.getValue(current))
         ids.forEach { (mode, id) ->
-            onClick(id) { if (mode != current) Theming.setMode(this@MainActivity, mode) }
+            onClick(id, Haptics::confirm) { if (mode != current) Theming.setMode(this@MainActivity, mode) }
         }
     }
 

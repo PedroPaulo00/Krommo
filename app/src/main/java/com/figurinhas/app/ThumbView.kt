@@ -1,6 +1,7 @@
 package com.figurinhas.app
 
 import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -23,6 +24,12 @@ class ThumbView(context: Context, attrs: AttributeSet?) : ImageView(context, att
         repeatMode = ObjectAnimator.REVERSE
     }
 
+    // a imagem aparece por cima do fundo (skeleton) em vez de "pular"
+    private val fade = ValueAnimator.ofInt(0, 255).apply {
+        duration = 200
+        addUpdateListener { imageAlpha = it.animatedValue as Int }
+    }
+
     init {
         clipToOutline = true // usa os cantos do fundo
     }
@@ -42,7 +49,7 @@ class ThumbView(context: Context, attrs: AttributeSet?) : ImageView(context, att
         if (sticker == file) return
         file = sticker
         val cached = sticker?.let { cache.get(it.path) }
-        loaded(cached)
+        loaded(cached, animate = false)
         if (sticker == null || cached != null) return
 
         loading()
@@ -52,7 +59,7 @@ class ThumbView(context: Context, attrs: AttributeSet?) : ImageView(context, att
             val options = BitmapFactory.Options().apply { inSampleSize = 2 }
             val image = BitmapFactory.decodeFile(sticker.path, options)
             if (image != null) cache.put(sticker.path, image)
-            main.post { if (file == sticker) loaded(image) }
+            main.post { if (file == sticker) loaded(image, animate = true) }
         }
     }
 
@@ -61,10 +68,17 @@ class ThumbView(context: Context, attrs: AttributeSet?) : ImageView(context, att
         if (!pulse.isStarted) pulse.start()
     }
 
-    fun loaded(image: Bitmap?) {
+    fun loaded(image: Bitmap?, animate: Boolean = true) {
         pulse.cancel()
+        fade.cancel()
         alpha = 1f
         setImageBitmap(image)
+        if (animate && image != null) {
+            imageAlpha = 0
+            fade.start()
+        } else {
+            imageAlpha = 255
+        }
     }
 
     private companion object {

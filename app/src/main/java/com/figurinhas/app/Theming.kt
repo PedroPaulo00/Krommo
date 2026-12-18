@@ -11,6 +11,9 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.SystemClock
+import android.view.View
+import android.view.animation.DecelerateInterpolator
 import kotlin.math.max
 
 /** Aparência: claro, escuro ou igual ao sistema, e a imagem de fundo das telas. */
@@ -23,7 +26,31 @@ object Theming {
 
     fun mode(context: Context) = prefs(context).getInt("modo", SYSTEM)
 
+    // a troca recria as telas; o conteúdo some e volta em fade para não haver piscada do fundo
+    private var fadeUntil = 0L
+
+    private fun content(activity: Activity) = activity.findViewById<View>(android.R.id.content)
+
+    /** Chamar no onCreate das telas, depois do fundo: faz o conteúdo reaparecer se a troca de tema acabou de acontecer. */
+    fun fadeIn(activity: Activity) {
+        if (SystemClock.uptimeMillis() > fadeUntil) return
+        content(activity).apply {
+            alpha = 0f
+            animate().alpha(1f).setDuration(240).setInterpolator(DecelerateInterpolator()).start()
+        }
+    }
+
     fun setMode(activity: Activity, mode: Int) {
+        val root = content(activity)
+        root.animate().alpha(0f).setDuration(120).withEndAction {
+            fadeUntil = SystemClock.uptimeMillis() + 2000
+            applyMode(activity, mode)
+            // se o sistema não recriar a tela, ela não pode ficar apagada
+            root.postDelayed({ root.animate().alpha(1f).setDuration(200).start() }, 800)
+        }.start()
+    }
+
+    private fun applyMode(activity: Activity, mode: Int) {
         prefs(activity).edit().putInt("modo", mode).apply()
         if (Build.VERSION.SDK_INT >= 31) {
             // o Android guarda a escolha e recria as telas sozinho
