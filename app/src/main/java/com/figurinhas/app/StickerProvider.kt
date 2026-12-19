@@ -57,7 +57,7 @@ class StickerProvider : ContentProvider() {
     private fun stickers(pack: Pack?): MatrixCursor {
         val cursor = MatrixCursor(arrayOf("sticker_file_name", "sticker_emoji", "sticker_sound_file_name"))
         pack?.stickers?.forEach {
-            cursor.addRow(arrayOf(it.file, EMOJI, it.sound.orEmpty()))
+            cursor.addRow(arrayOf(it.file, it.emojis.ifEmpty { listOf(EMOJI) }.joinToString(","), it.sound.orEmpty()))
         }
         return cursor
     }
@@ -99,8 +99,11 @@ class StickerProvider : ContentProvider() {
     companion object {
         const val TRAY_ICON = "tray.png"
 
-        /** Emoji de todas as figurinhas. */
+        /** Emoji padrão de toda figurinha nova. */
         const val EMOJI = "👻"
+
+        /** Opções do seletor de emoji. */
+        val EMOJI_CHOICES = listOf("👻", "😂", "😍", "😎", "🔥", "❤️", "😭", "🥳")
 
         private const val CREDIT = " | Criado com Krommo"
         private const val PUBLISHER = "@pedropaulo.mp3"

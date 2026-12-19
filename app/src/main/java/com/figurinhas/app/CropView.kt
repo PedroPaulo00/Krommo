@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.util.AttributeSet
@@ -11,8 +12,10 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 
 /** Recorte quadrado: a própria view é a área recortada. Arrastar move, pinça dá zoom. */
 class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
@@ -24,11 +27,12 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     private var scale = 1f
     private var x = 0f
     private var y = 0f
+    private var lastSide = 0
 
     private val zoom = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(d: ScaleGestureDetector): Boolean {
             val min = minScale()
-            val next = (scale * d.scaleFactor).coerceIn(min, min * 8)
+            val next = (scale * d.scaleFactor).coerceIn(min, min * if (loose) 16 else 8)
             // mantém fixo o ponto entre os dedos
             x = d.focusX - (d.focusX - x) * next / scale
             y = d.focusY - (d.focusY - y) * next / scale
@@ -47,9 +51,32 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         }
     })
 
+    // recortada do fundo: pode ficar menor que o quadrado, com transparência em volta
+    private var loose = false
+
+    // contorno branco: a silhueta da imagem desenhada em volta dela
+    private var silhouette: Bitmap? = null
+    private val white = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+
     fun setImage(image: Bitmap?) {
         bitmap = image
+        loose = false
+        silhouette = null
         reset()
+    }
+
+    /** Imagem com o fundo já removido; entra inteira, com folga em volta. */
+    fun setCutout(image: Bitmap, outline: Boolean) {
+        bitmap = image
+        loose = true
+        setOutline(outline)
+        reset()
+    }
+
+    /** Contorno branco, só para imagem sem fundo. */
+    fun setOutline(on: Boolean) {
+        silhouette = if (on && loose) bitmap?.extractAlpha() else null
+        invalidate()
     }
 
     /** Troca a imagem por outra de mesma proporção (outro quadro do vídeo), mantendo o recorte. */
@@ -96,8 +123,22 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.scale(size.toFloat() / width, size.toFloat() / width)
-        bitmap?.let { canvas.drawBitmap(it, matrix, paint) }
+        drawImage(canvas)
         return out
+    }
+
+    private fun drawImage(canvas: Canvas) {
+        silhouette?.let { mask ->
+            val radius = width * OUTLINE
+            for (i in 0 until OUTLINE_STEPS) {
+                val angle = 2 * Math.PI * i / OUTLINE_STEPS
+                canvas.save()
+                canvas.translate((radius * cos(angle)).toFloat(), (radius * sin(angle)).toFloat())
+                canvas.drawBitmap(mask, matrix, white)
+                canvas.restore()
+            }
+        }
+        bitmap?.let { canvas.drawBitmap(it, matrix, paint) }
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
@@ -105,11 +146,20 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         setMeasuredDimension(side, side)
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = reset()
-
-    override fun onDraw(canvas: Canvas) {
-        bitmap?.let { canvas.drawBitmap(it, matrix, paint) }
+    /** Girar a tela ou abrir o teclado muda o tamanho, não o recorte escolhido. */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (w == 0) return
+        if (lastSide == 0) reset() else {
+            val ratio = w.toFloat() / lastSide
+            scale *= ratio
+            x *= ratio
+            y *= ratio
+            update()
+        }
+        lastSide = w
     }
+
+    override fun onDraw(canvas: Canvas) = drawImage(canvas)
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -119,13 +169,18 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         return true
     }
 
-    // a imagem sempre cobre o quadrado inteiro
-    private fun minScale() = bitmap?.let { max(width.toFloat() / it.width, height.toFloat() / it.height) } ?: 1f
+    // com fundo a imagem sempre cobre o quadrado inteiro; sem fundo pode encolher até 40% dele
+    private fun minScale(): Float {
+        val b = bitmap ?: return 1f
+        val w = width.toFloat() / b.width
+        val h = height.toFloat() / b.height
+        return if (loose) min(w, h) * 0.4f else max(w, h)
+    }
 
     private fun reset() {
         val b = bitmap
         if (b != null) {
-            scale = minScale()
+            scale = if (loose) minScale() / 0.4f * 0.9f else minScale()
             x = (width - b.width * scale) / 2
             y = (height - b.height * scale) / 2
             update()
@@ -139,11 +194,23 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
             invalidate()
             return
         }
-        x = x.coerceIn(min(0f, width - b.width * scale), 0f)
-        y = y.coerceIn(min(0f, height - b.height * scale), 0f)
+        if (loose) {
+            // o centro da imagem não sai do quadrado
+            x = x.coerceIn(-b.width * scale / 2, width - b.width * scale / 2)
+            y = y.coerceIn(-b.height * scale / 2, height - b.height * scale / 2)
+        } else {
+            x = x.coerceIn(min(0f, width - b.width * scale), 0f)
+            y = y.coerceIn(min(0f, height - b.height * scale), 0f)
+        }
         matrix.setScale(scale, scale)
         matrix.postTranslate(x, y)
         invalidate()
+    }
+
+    private companion object {
+        // espessura do contorno em relação ao lado da figurinha (~10 px em 512)
+        const val OUTLINE = 0.02f
+        const val OUTLINE_STEPS = 24
     }
 }
 

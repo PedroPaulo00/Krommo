@@ -31,12 +31,42 @@
             android:scaleType="fitCenter" />
 
         <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/emoji_label"
+            android:textColor="@color/text_secondary" />
+
+        <LinearLayout
+            android:id="@+id/emojis"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal" />
+
+        <TextView
             android:id="@+id/message"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/delete_below_min"
             android:textColor="@color/text_secondary" />
+
+        <TextView
+            android:id="@+id/moveBack"
+            style="@style/SheetRow"
+            android:layout_marginTop="8dp"
+            android:text="@string/move_back" />
+
+        <TextView
+            android:id="@+id/moveForward"
+            style="@style/SheetRow"
+            android:text="@string/move_forward" />
+
+        <TextView
+            android:id="@+id/moveTo"
+            style="@style/SheetRow"
+            android:text="@string/move_to" />
 
         <!-- os botões já têm 4dp de folga no próprio fundo -->
         <LinearLayout

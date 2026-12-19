@@ -27,6 +27,11 @@
             android:text="@string/rename" />
 
         <TextView
+            android:id="@+id/export"
+            style="@style/SheetRow"
+            android:text="@string/export" />
+
+        <TextView
             android:id="@+id/delete"
             style="@style/SheetRow"
             android:text="@string/delete"

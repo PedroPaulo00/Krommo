@@ -1,22 +1,32 @@
 package com.figurinhas.app
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.animation.DecelerateInterpolator
 import android.widget.BaseAdapter
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
 import java.io.File
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private val store by lazy { PackStore(this) }
+    // criado já aqui: os seletores de arquivo precisam ser registrados antes de a tela abrir
+    private val archive = ArchiveHelper(
+        this, { store },
+        { Toast.makeText(this, it, Toast.LENGTH_LONG).show() },
+        { animateChange { refresh() } },
+    )
     private var packs = emptyList<Pack>()
     private var sheet: Sheet? = null
     private val list by lazy { findViewById<ListView>(R.id.list) }
@@ -32,6 +42,7 @@ class MainActivity : Activity() {
 
         list.emptyView = findViewById(R.id.empty)
         list.adapter = adapter
+        ThumbView.pauseWhileScrolling(list)
         // a cada quadro: cobre rolagem, exclusão e giro da tela
         val topLine = findViewById<View>(R.id.topLine)
         val bottomLine = findViewById<View>(R.id.bottomLine)
@@ -41,10 +52,66 @@ class MainActivity : Activity() {
             true
         }
         findViewById<View>(R.id.newPack).setOnClickListener { askNewPack() }
+        findViewById<View>(R.id.menu).setOnClickListener {
+            Haptics.tap(it)
+            showMenu()
+        }
         findViewById<View>(R.id.appearance).setOnClickListener {
             Haptics.tap(it)
             askAppearance()
         }
+        if (savedInstanceState == null) handleShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    // --- "Compartilhar" de outros apps ---
+
+    private fun handleShare(intent: Intent) {
+        if (intent.action != Intent.ACTION_SEND) return
+        val uri = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION") intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        } ?: return
+        intent.action = null // não reabrir ao girar a tela
+        val mime = contentResolver.getType(uri) ?: intent.type.orEmpty()
+        if (mime.startsWith("image/") || mime.startsWith("video/")) {
+            askSharedPack(uri, animated = mime.startsWith("video/") || mime == "image/gif")
+        } else {
+            archive.import(uri) // .wastickers ou backup compartilhado
+        }
+    }
+
+    private fun showMenu() = showSheet(R.layout.sheet_move) {
+        title(getString(R.string.menu))
+        val rows = findViewById<LinearLayout>(R.id.list)
+        addRow(rows, getString(R.string.import_pack)) { archive.pickImport() }
+        if (packs.isNotEmpty()) addRow(rows, getString(R.string.backup_all)) { archive.exportAll(store.all()) }
+    }
+
+    private fun askSharedPack(uri: Uri, animated: Boolean) = showSheet(R.layout.sheet_move) {
+        title(getString(R.string.share_title))
+        val rows = findViewById<LinearLayout>(R.id.list)
+        store.all().filter { it.animated == animated && it.stickers.size < 30 }.forEach { pack ->
+            addRow(rows, getString(R.string.move_row, pack.name, pack.stickers.size)) { open(pack, uri) }
+        }
+        addRow(rows, getString(R.string.share_new)) { askNewPack(uri, animated) }
+    }
+
+    private fun Sheet.addRow(rows: ViewGroup, text: String, action: () -> Unit) {
+        val row = layoutInflater.inflate(R.layout.row_choice, rows, false) as TextView
+        row.text = text
+        row.setOnClickListener {
+            if (!isShowing) return@setOnClickListener
+            Haptics.tap(it)
+            dismiss()
+            action()
+        }
+        rows.addView(row)
     }
 
     override fun onResume() {
@@ -54,7 +121,13 @@ class MainActivity : Activity() {
         shown = true
     }
 
+    override fun onStop() {
+        ThumbView.scrollEnded(list)
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        archive.close()
         sheet?.dismiss()
         super.onDestroy()
     }
@@ -153,7 +226,8 @@ class MainActivity : Activity() {
             thumbs.visibility = if (pack.stickers.isEmpty()) View.GONE else View.VISIBLE
             val dir = store.dir(pack.id)
             for (i in 0 until thumbs.childCount) {
-                (thumbs.getChildAt(i) as ThumbView).show(pack.stickers.getOrNull(i)?.let { File(dir, it.file) })
+                val sticker = pack.stickers.getOrNull(i)
+                (thumbs.getChildAt(i) as ThumbView).show(sticker?.let { File(dir, it.file) }, sticker?.sound != null)
             }
             return card
         }
@@ -166,14 +240,16 @@ class MainActivity : Activity() {
         sheet = Sheet(this, layout).apply(setup).also { it.show() }
     }
 
-    private fun askNewPack() = showSheet(R.layout.sheet_name) {
+    private fun askNewPack(shared: Uri? = null, animatedHint: Boolean = false) = showSheet(R.layout.sheet_name) {
         val animated = findViewById<RadioButton>(R.id.typeAnimated)
-        nameField("") { open(store.create(it, animated.isChecked)) }
+        if (animatedHint) animated.isChecked = true
+        nameField("") { open(store.create(it, animated.isChecked), shared) }
     }
 
     private fun showOptions(pack: Pack) = showSheet(R.layout.sheet_pack) {
         title(pack.name)
         onClick(R.id.rename) { askRename(pack) }
+        onClick(R.id.export) { archive.export(pack) }
         onClick(R.id.delete) { askDelete(pack) }
     }
 
@@ -208,6 +284,11 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun open(pack: Pack) =
-        startActivity(Intent(this, PackActivity::class.java).putExtra("packId", pack.id))
+    /** Com [shared], o pacote já abre no recorte ou na escolha do trecho. */
+    private fun open(pack: Pack, shared: Uri? = null) {
+        val intent = Intent(this, PackActivity::class.java).putExtra("packId", pack.id)
+        // a permissão de leitura recebida vale para o app todo; repassá-la derrubaria o app se não houver
+        if (shared != null) intent.data = shared
+        startActivity(intent)
+    }
 }

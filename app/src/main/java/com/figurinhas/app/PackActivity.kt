@@ -5,7 +5,10 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.content.Context
 import android.content.res.Configuration
@@ -16,7 +19,9 @@ import android.view.ViewTreeObserver
 import android.view.animation.DecelerateInterpolator
 import android.widget.AbsListView
 import android.widget.BaseAdapter
+import android.view.Gravity
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.CompoundButton
 import android.widget.GridView
 import android.widget.ImageView
@@ -49,6 +54,11 @@ class PackActivity : ComponentActivity() {
     private val noticeView by lazy { findViewById<TextView>(R.id.notice) }
     private val saveClip by lazy { findViewById<Button>(R.id.saveClip) }
     private val add by lazy { findViewById<Button>(R.id.add) }
+    private val save by lazy { findViewById<Button>(R.id.save) }
+    private val cutButton by lazy { findViewById<Button>(R.id.photoCut) }
+    private val outlineButton by lazy { findViewById<Button>(R.id.photoOutline) }
+    private val cropLayers by lazy { findViewById<OverlayView>(R.id.cropLayers) }
+    private val clipLayers by lazy { findViewById<OverlayView>(R.id.clipLayers) }
 
     // copiar e converter são lentos; uma tarefa por vez
     private val worker = Executors.newSingleThreadExecutor()
@@ -60,7 +70,22 @@ class PackActivity : ComponentActivity() {
     private val startTenths get() = startBar.progress
     private val durationTenths get() = minTenths + durationBar.progress
 
+    // foto em edição, com o fundo; isCut = a tela mostra a versão sem fundo
+    private var photo: Bitmap? = null
+    private var isCut = false
+    private var outlined = true
+    private var cutRequest = 0
+    private val cutout by lazy { Cutout(applicationContext) }
+
     private var sheet: Sheet? = null
+    private var effects = Effects()
+    // criado já aqui: o seletor de arquivo precisa ser registrado antes de a tela abrir
+    private val archive = ArchiveHelper(this, { store }, { showNotice(it) }, {})
+
+    // figurinha excluída que ainda pode voltar (ver remove)
+    private class Undo(val sticker: Sticker, val index: Int, val wasFirst: Boolean)
+    private var undo: Undo? = null
+    private val commitUndo = Runnable { commitDelete() }
     private var noticeHiding = false
     private val hideNotice = Runnable {
         if (noticeView.visibility != View.VISIBLE || noticeHiding) return@Runnable
@@ -120,6 +145,7 @@ class PackActivity : ComponentActivity() {
         }
         grid.emptyView = findViewById(R.id.empty)
         grid.adapter = adapter
+        ThumbView.pauseWhileScrolling(grid)
         val topLine = findViewById<View>(R.id.topLine)
         val bottomLine = findViewById<View>(R.id.bottomLine)
         grid.viewTreeObserver.addOnPreDrawListener {
@@ -136,12 +162,12 @@ class PackActivity : ComponentActivity() {
             addToWhatsApp()
         }
         findViewById<View>(R.id.cancel).setOnClickListener { closeCrop() }
-        findViewById<View>(R.id.save).setOnClickListener { saveSticker() }
+        save.setOnClickListener { saveSticker() }
         findViewById<View>(R.id.cancelClip).setOnClickListener { closeTrim() }
         saveClip.setOnClickListener { saveAnimation() }
-        noticeView.setOnClickListener { hideNotice.run() }
+        noticeView.setOnClickListener { if (undo != null) undoDelete() else hideNotice.run() }
         attempts.total = Converter.maxAttempts
-        fitHeaders()
+        fitScreen()
 
         val onSeek = object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) = updateTrim()
@@ -151,17 +177,45 @@ class PackActivity : ComponentActivity() {
         findViewById<CompoundButton>(R.id.stretch).setOnCheckedChangeListener { _, checked -> preview.stretch = checked }
         startBar.setOnSeekBarChangeListener(onSeek)
         durationBar.setOnSeekBarChangeListener(onSeek)
+        findViewById<View>(R.id.effectsButton).setOnClickListener {
+            Haptics.tap(it)
+            showEffects()
+        }
+        cutButton.setOnClickListener {
+            Haptics.tap(it)
+            toggleBackground()
+        }
+        outlineButton.setOnClickListener {
+            Haptics.tap(it)
+            outlined = !outlined
+            cropView.setOutline(outlined)
+            updateOutlineButton()
+        }
+        bindLayerTools(cropLayers, R.id.photoText, R.id.photoEmoji)
+        bindLayerTools(clipLayers, R.id.clipText, R.id.clipEmoji)
         refresh()
+        // aberto pelo "Compartilhar" de outro app: já vai para o recorte ou para o trecho
+        intent.data?.let { uri ->
+            intent.data = null
+            if (savedInstanceState == null) if (pack.animated) openVideo(uri) else openPhoto(uri)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        fitHeaders()
+        fitScreen()
+    }
+
+    override fun onStop() {
+        ThumbView.scrollEnded(grid)
+        super.onStop()
     }
 
     override fun onDestroy() {
         noticeView.removeCallbacks(hideNotice)
         sheet?.dismiss()
+        archive.close()
+        commitDelete()
         cancelJob()
         worker.shutdown()
         super.onDestroy()
@@ -233,8 +287,10 @@ class PackActivity : ComponentActivity() {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val view = convertView as ThumbView? ?: newCell()
             val sticker = pack.stickers[position]
-            view.show(File(store.dir(pack.id), sticker.file))
-            view.contentDescription = getString(R.string.sticker_number, position + 1)
+            view.show(File(store.dir(pack.id), sticker.file), sticker.sound != null)
+            view.contentDescription = getString(
+                if (sticker.sound != null) R.string.sticker_number_sound else R.string.sticker_number, position + 1,
+            )
             view.setOnClickListener { askDelete(sticker) }
             view.setOnLongClickListener {
                 Haptics.tap(it)
@@ -265,6 +321,7 @@ class PackActivity : ComponentActivity() {
     private fun showOptions() = showSheet(R.layout.sheet_pack) {
         title(pack.name)
         onClick(R.id.rename) { askRename() }
+        onClick(R.id.export) { archive.export(pack) }
         onClick(R.id.delete) { askDeletePack() }
     }
 
@@ -312,11 +369,35 @@ class PackActivity : ComponentActivity() {
         }
     }
 
-    /** Com o celular deitado os títulos saem, para sobrar espaço para a imagem. */
-    private fun fitHeaders() {
-        val visibility = if (resources.configuration.screenHeightDp < 500) View.GONE else View.VISIBLE
+    /** Com o celular deitado os títulos saem e os controles do vídeo vão para o lado dele. */
+    private fun fitScreen() {
+        val short = resources.configuration.screenHeightDp < 500
+        val visibility = if (short) View.GONE else View.VISIBLE
         findViewById<View>(R.id.cropHeader).visibility = visibility
         findViewById<View>(R.id.trimHeader).visibility = visibility
+
+        val match = LinearLayout.LayoutParams.MATCH_PARENT
+        val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
+        findViewById<LinearLayout>(R.id.trimBody).orientation =
+            if (short) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        findViewById<View>(R.id.trimFrame).layoutParams =
+            if (short) LinearLayout.LayoutParams(0, match, 1f) else LinearLayout.LayoutParams(match, 0, 1f)
+        findViewById<View>(R.id.trimSide).layoutParams =
+            if (short) LinearLayout.LayoutParams(0, match, 1.2f) else LinearLayout.LayoutParams(match, wrap)
+        findViewById<View>(R.id.trimScroll).layoutParams =
+            if (short) LinearLayout.LayoutParams(match, 0, 1f) else LinearLayout.LayoutParams(match, wrap)
+    }
+
+    private fun bindLayerTools(layers: OverlayView, text: Int, emoji: Int) {
+        val editor = LayerEditor(layers, ::showSheet)
+        findViewById<View>(text).setOnClickListener {
+            Haptics.tap(it)
+            editor.askText()
+        }
+        findViewById<View>(emoji).setOnClickListener {
+            Haptics.tap(it)
+            editor.askEmoji()
+        }
     }
 
     // --- foto ---
@@ -334,31 +415,134 @@ class PackActivity : ComponentActivity() {
 
     private fun openCrop(image: Bitmap) {
         hideNotice.run()
-        cropView.setImage(image)
+        photo = image
+        showPhoto(null)
+        cropLayers.clear()
         showScreen(cropScreen)
     }
 
     private fun closeCrop() {
         if (current !== cropScreen) return
         showScreen(null)
-        cropView.postDelayed({ if (current !== cropScreen) cropView.setImage(null) }, 250)
+        cropView.postDelayed({
+            if (current !== cropScreen) {
+                cropView.setImage(null)
+                photo = null
+            }
+        }, 250)
+    }
+
+    /** Mostra a foto original ou, com [cut], só o assunto dela, sem o fundo. */
+    private fun showPhoto(cut: Bitmap?) {
+        cutRequest++ // um recorte em andamento não vale mais
+        isCut = cut != null
+        if (cut != null) cropView.setCutout(cut, outlined) else cropView.setImage(photo)
+        cutButton.idle(if (isCut) R.string.cut_restore else R.string.cut_background)
+        save.isEnabled = true
+        updateOutlineButton()
+    }
+
+    private fun updateOutlineButton() {
+        outlineButton.visibility = if (isCut) View.VISIBLE else View.GONE
+        outlineButton.setText(if (outlined) R.string.outline_off else R.string.outline_on)
+    }
+
+    private fun toggleBackground() {
+        if (isCut) return showPhoto(null)
+        val source = photo ?: return
+        val request = ++cutRequest
+        cutButton.busy(R.string.cut_working)
+        save.isEnabled = false // senão salvaria com o fundo
+        cutout.remove(
+            source, worker,
+            onDownload = {
+                if (request == cutRequest && current === cropScreen) {
+                    cutButton.busy(R.string.cut_downloading)
+                    showNotice(getString(R.string.cut_download_help))
+                }
+            },
+            onDone = done@{ image, failure ->
+                // fechou a tela ou trocou de foto enquanto isso
+                if (request != cutRequest || current !== cropScreen || isDestroyed) return@done
+                showPhoto(image)
+                when (failure) {
+                    Cutout.Failure.NO_SUBJECT -> showNotice(getString(R.string.cut_no_subject))
+                    Cutout.Failure.UNAVAILABLE -> showNotice(getString(R.string.cut_unavailable))
+                    null -> hideNotice.run()
+                }
+            },
+        )
     }
 
     private fun saveSticker() {
-        if (current !== cropScreen) return // toque duplo
+        if (current !== cropScreen || !save.isEnabled) return // toque duplo
         val image = cropView.crop(Converter.STICKER_SIZE)
-        val dir = store.dir(pack.id)
-        val name = "${UUID.randomUUID()}.webp"
-        try {
-            Converter.saveSticker(image, File(dir, name))
-            if (pack.stickers.isEmpty()) Converter.saveTrayIcon(image, File(dir, "tray.png"))
-            addToPack(name)
-        } catch (e: Exception) {
-            File(dir, name).delete()
-            return showNotice(getString(R.string.save_error))
+        cropLayers.drawOn(image)
+        save.busy(R.string.preparing)
+        worker.execute {
+            val file = File(cacheDir, "draft.webp")
+            val ok = runCatching { Converter.saveSticker(image, file) }.isSuccess
+            runOnUiThread {
+                save.idle(R.string.save)
+                if (current !== cropScreen || isDestroyed) return@runOnUiThread // cancelou enquanto salvava
+                if (ok) showPreview(file, null, R.string.preview_static) else showNotice(getString(R.string.save_error))
+            }
         }
-        Haptics.confirm(cropScreen)
+    }
+
+    // --- prévia final ---
+
+    /**
+     * Mostra a figurinha pronta nos fundos claro e escuro do WhatsApp. Só ao confirmar ela entra no pacote;
+     * "Ajustar", voltar ou tocar fora retorna à edição como estava.
+     */
+    private fun showPreview(file: File, sound: File?, info: Int) = showSheet(R.layout.sheet_preview) {
+        for (id in listOf(R.id.onLight, R.id.onDark)) {
+            val view = findViewById<ImageView>(id)
+            if (Build.VERSION.SDK_INT >= 28) {
+                val image = runCatching { ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) }.getOrNull()
+                view.setImageDrawable(image)
+                (image as? AnimatedImageDrawable)?.start()
+            } else {
+                view.setImageBitmap(BitmapFactory.decodeFile(file.path)) // antes do Android 9, só o primeiro quadro
+            }
+        }
+        findViewById<TextView>(R.id.message).text = getString(info, file.length() / 1024)
+        onClick(R.id.confirm, Haptics::confirm) { if (keep(file, sound)) finishEdit() }
+        // ainda cabe outra depois desta
+        if (pack.animated && pack.stickers.size < 29) {
+            findViewById<View>(R.id.again).visibility = View.VISIBLE
+            onClick(R.id.again, Haptics::confirm) {
+                if (keep(file, sound)) showNotice(getString(R.string.sticker_saved))
+            }
+        }
+    }
+
+    /** Leva o rascunho do cache para o pacote. */
+    private fun keep(draft: File, draftSound: File?): Boolean {
+        val dir = store.dir(pack.id)
+        val id = UUID.randomUUID().toString()
+        val file = File(dir, "$id.webp")
+        val sound = draftSound?.let { File(dir, "$id.m4a") }
+        try {
+            draft.copyTo(file)
+            if (sound != null) draftSound.copyTo(sound)
+            val first = pack.stickers.isEmpty()
+            addToPack(file.name, sound?.name)
+            if (first) refreshTray(dir, pack.stickers.first())
+        } catch (e: Exception) {
+            Log.e("Figurinhas", "falha ao salvar", e)
+            file.delete()
+            sound?.delete()
+            showNotice(getString(R.string.save_error))
+            return false
+        }
+        return true
+    }
+
+    private fun finishEdit() {
         closeCrop()
+        closeTrim()
         animateGrid { refresh() }
     }
 
@@ -393,6 +577,8 @@ class PackActivity : ComponentActivity() {
         updateTrim()
         preview.setImage(null)
         findViewById<CompoundButton>(R.id.stretch).isChecked = false
+        effects = Effects()
+        clipLayers.clear()
         hideNotice.run()
         showScreen(trimScreen)
         loadPreview()
@@ -404,6 +590,8 @@ class PackActivity : ComponentActivity() {
         startBar.alpha = if (startBar.isEnabled) 1f else 0.4f
         findViewById<TextView>(R.id.startValue).text = getString(R.string.seconds_value, startTenths / 10f)
         findViewById<TextView>(R.id.durationValue).text = getString(R.string.seconds_value, durationTenths / 10f)
+        val used = min(durationTenths / 10.0, effects.maxInputSeconds())
+        findViewById<TextView>(R.id.resultInfo).text = getString(R.string.result_seconds, effects.outputSeconds(used))
     }
 
     private fun loadPreview() {
@@ -436,18 +624,21 @@ class PackActivity : ComponentActivity() {
         val start = startTenths / 10.0
         val duration = durationTenths / 10.0
         val region = preview.region()
-        val dir = store.dir(pack.id)
-        val id = UUID.randomUUID().toString()
-        val name = "$id.webp"
-        val soundName = "$id.m4a"
-        val first = pack.stickers.isEmpty()
+        val fx = effects
+        val overlay = clipLayers.render(Converter.STICKER_SIZE)
+        val file = File(cacheDir, "draft.webp")
+        val soundFile = File(cacheDir, "draft.m4a")
 
         worker.execute {
-            var sound: String? = null
-            var note = R.string.saved_no_audio
+            var sound: File? = null
+            var info = R.string.preview_no_audio
             val failure = runCatching {
-                if (first) Converter.extractFrame(input, start, Converter.TRAY_SIZE, File(dir, "tray.png"), region)
-                Converter.saveAnimation(input, start, duration, File(dir, name), region, cancelled) { attempt ->
+                val layers = overlay?.let { image ->
+                    File(cacheDir, "layers.png").also { png ->
+                        png.outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    }
+                }
+                Converter.saveAnimation(input, start, duration, file, region, fx, layers, cancelled) { attempt ->
                     runOnUiThread {
                         if (!cancelled.get()) {
                             attempts.current = attempt
@@ -456,43 +647,60 @@ class PackActivity : ComponentActivity() {
                     }
                 }
                 runOnUiThread { if (!cancelled.get()) trimStatus.setText(R.string.converting_sound) }
-                // o som é opcional: se falhar, a figurinha é salva muda e o usuário é avisado
-                runCatching { Converter.saveSound(input, start, duration, File(dir, soundName)) }
+                // o som é opcional: se falhar, a figurinha fica muda e a prévia avisa
+                runCatching { Converter.saveSound(input, start, duration, soundFile, fx) }
                     .onSuccess {
                         if (it) {
-                            sound = soundName
-                            note = R.string.saved_with_sound
+                            sound = soundFile
+                            info = R.string.preview_with_sound
                         }
                     }
                     .onFailure {
                         Log.e("Figurinhas", "falha no som", it)
-                        note = R.string.saved_sound_failed
+                        info = R.string.preview_sound_failed
                     }
             }.exceptionOrNull()
 
             runOnUiThread {
-                if (cancelled.get()) {
-                    File(dir, name).delete()
-                    File(dir, soundName).delete()
-                    return@runOnUiThread
-                }
+                if (cancelled.get()) return@runOnUiThread
                 job = null
                 setConverting(false)
-                val error = failure ?: runCatching { addToPack(name, sound) }.exceptionOrNull()
-                // não deixa áudio incompleto para trás
-                if (sound == null) File(dir, soundName).delete()
-                if (error == null) {
-                    Haptics.confirm(trimScreen)
-                    closeTrim()
-                    animateGrid { refresh() }
-                    showNotice(getString(note))
+                if (failure == null) {
+                    showPreview(file, sound, info)
                 } else {
-                    File(dir, name).delete()
-                    File(dir, soundName).delete()
+                    Log.e("Figurinhas", "falha ao converter", failure)
                     // o Converter já explica o motivo nos IllegalStateException
-                    showNotice((error as? IllegalStateException)?.message ?: getString(R.string.save_error))
+                    showNotice((failure as? IllegalStateException)?.message ?: getString(R.string.save_error))
                 }
             }
+        }
+    }
+
+    private fun showEffects() = showSheet(R.layout.sheet_effects) {
+        val speedBar = findViewById<SeekBar>(R.id.speedBar)
+        val speedValue = findViewById<TextView>(R.id.speedValue)
+        val reverse = findViewById<CompoundButton>(R.id.reverse)
+        val boomerang = findViewById<CompoundButton>(R.id.boomerang)
+        speedBar.progress = Math.round((effects.speed - 0.5f) / 0.25f)
+        speedValue.text = getString(R.string.speed_value, effects.speed)
+        reverse.isChecked = effects.reverse
+        boomerang.isChecked = effects.boomerang
+        speedBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                effects = effects.copy(speed = 0.5f + 0.25f * progress)
+                speedValue.text = getString(R.string.speed_value, effects.speed)
+                updateTrim()
+            }
+            override fun onStartTrackingTouch(bar: SeekBar) {}
+            override fun onStopTrackingTouch(bar: SeekBar) {}
+        })
+        reverse.setOnCheckedChangeListener { _, on ->
+            effects = effects.copy(reverse = on)
+            updateTrim()
+        }
+        boomerang.setOnCheckedChangeListener { _, on ->
+            effects = effects.copy(boomerang = on)
+            updateTrim()
         }
     }
 
@@ -501,6 +709,10 @@ class PackActivity : ComponentActivity() {
         findViewById<View>(R.id.converting).visibility = if (converting) View.VISIBLE else View.INVISIBLE
         // convertendo, o único botão é o de cancelar
         saveClip.visibility = if (converting) View.GONE else View.VISIBLE
+        clipLayers.isEnabled = !converting
+        for (id in listOf(R.id.clipText, R.id.clipEmoji, R.id.effectsButton)) {
+            findViewById<View>(id).isEnabled = !converting
+        }
         attempts.current = 0
         trimStatus.setText(R.string.preparing)
         trimScreen.keepScreenOn = converting
@@ -524,7 +736,34 @@ class PackActivity : ComponentActivity() {
     // --- excluir ---
 
     private fun askDelete(sticker: Sticker) = showSheet(R.layout.sheet_sticker) {
-        findViewById<ThumbView>(R.id.sticker).show(File(store.dir(pack.id), sticker.file))
+        findViewById<ThumbView>(R.id.sticker).show(File(store.dir(pack.id), sticker.file), sticker.sound != null)
+        // seletor de emoji: tocar troca e fecha a folha
+        val dialog = this
+        val row = findViewById<LinearLayout>(R.id.emojis)
+        val current = sticker.emojis.firstOrNull()
+        for (emoji in StickerProvider.EMOJI_CHOICES) {
+            row.addView(TextView(context).apply {
+                text = emoji
+                textSize = 24f
+                gravity = Gravity.CENTER
+                alpha = if (emoji == current) 1f else 0.45f
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    Haptics.tap(it)
+                    dialog.dismiss()
+                    setEmoji(sticker, emoji)
+                }
+            })
+        }
+        val index = pack.stickers.indexOf(sticker)
+        findViewById<View>(R.id.moveBack).visibility = if (index > 0) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.moveForward).visibility = if (index < pack.stickers.lastIndex) View.VISIBLE else View.GONE
+        onClick(R.id.moveBack) { move(sticker, -1) }
+        onClick(R.id.moveForward) { move(sticker, +1) }
+        // só pacotes do mesmo tipo e com espaço
+        val targets = store.all().filter { it.id != pack.id && it.animated == pack.animated && it.stickers.size < 30 }
+        if (targets.isEmpty()) findViewById<View>(R.id.moveTo).visibility = View.GONE
+        else onClick(R.id.moveTo) { askMoveTo(sticker, targets) }
         // um pacote já adicionado ao WhatsApp deixa de ser válido com menos de 3
         findViewById<View>(R.id.message).visibility = if (pack.stickers.size == 3) View.VISIBLE else View.GONE
         onClick(R.id.confirm, Haptics::warn) { delete(sticker) }
@@ -540,20 +779,120 @@ class PackActivity : ComponentActivity() {
         }.start()
     }
 
+    /** Tira a figurinha do pacote e mostra o aviso para desfazer; os arquivos só saem depois dele. */
     private fun remove(sticker: Sticker) {
-        val wasFirst = pack.stickers.first() == sticker
+        commitDelete()
+        val index = pack.stickers.indexOf(sticker)
         val updated = pack.copy(version = pack.version + 1, stickers = pack.stickers - sticker)
         store.save(updated)
         pack = updated
+        undo = Undo(sticker, index, wasFirst = index == 0)
+        refresh()
+        showText(getString(R.string.sticker_deleted))
+        noticeView.postDelayed(commitUndo, 6000)
+    }
 
+    /** Apaga de vez os arquivos da figurinha excluída e refaz o ícone, se ela era a primeira. */
+    private fun commitDelete() {
+        val gone = undo ?: return
+        undo = null
+        noticeView.removeCallbacks(commitUndo)
         val dir = store.dir(pack.id)
-        File(dir, sticker.file).delete()
-        sticker.sound?.let { File(dir, it).delete() }
+        File(dir, gone.sticker.file).delete()
+        gone.sticker.sound?.let { File(dir, it).delete() }
         // o ícone do pacote vinha da figurinha apagada: refaz a partir da nova primeira
-        if (wasFirst) pack.stickers.firstOrNull()?.let { next ->
+        if (gone.wasFirst) pack.stickers.firstOrNull()?.let { next ->
             BitmapFactory.decodeFile(File(dir, next.file).path)
                 ?.let { Converter.saveTrayIcon(it, File(dir, StickerProvider.TRAY_ICON)) }
         }
+    }
+
+    private fun undoDelete() {
+        val gone = undo ?: return
+        undo = null
+        noticeView.removeCallbacks(commitUndo)
+        val stickers = pack.stickers.toMutableList().apply { add(gone.index.coerceIn(0, size), gone.sticker) }
+        pack = pack.copy(version = pack.version + 1, stickers = stickers)
+        store.save(pack)
+        refresh()
+        hideNotice.run()
+    }
+
+    private fun move(sticker: Sticker, delta: Int) {
+        val from = pack.stickers.indexOf(sticker)
+        val to = from + delta
+        if (from < 0 || to !in pack.stickers.indices) return
+        commitDelete()
+        val stickers = pack.stickers.toMutableList().apply {
+            removeAt(from)
+            add(to, sticker)
+        }
+        animateGrid {
+            pack = pack.copy(version = pack.version + 1, stickers = stickers)
+            store.save(pack)
+            // o ícone do pacote é o da primeira figurinha
+            if (from == 0 || to == 0) refreshTray(store.dir(pack.id), stickers.first())
+            refresh()
+        }
+    }
+
+    private fun refreshTray(dir: File, first: Sticker?) {
+        first ?: return
+        BitmapFactory.decodeFile(File(dir, first.file).path)
+            ?.let { Converter.saveTrayIcon(it, File(dir, StickerProvider.TRAY_ICON)) }
+    }
+
+    private fun askMoveTo(sticker: Sticker, targets: List<Pack>) = showSheet(R.layout.sheet_move) {
+        title(getString(R.string.move_title))
+        val list = findViewById<LinearLayout>(R.id.list)
+        for (target in targets) {
+            val row = layoutInflater.inflate(R.layout.row_choice, list, false) as TextView
+            row.text = getString(R.string.move_row, target.name, target.stickers.size)
+            row.setOnClickListener {
+                Haptics.tap(it)
+                dismiss()
+                moveToPack(sticker, target)
+            }
+            list.addView(row)
+        }
+    }
+
+    private fun moveToPack(sticker: Sticker, target: Pack) {
+        commitDelete()
+        val index = pack.stickers.indexOf(sticker)
+        if (index < 0) return
+        val source = store.dir(pack.id)
+        val dest = store.dir(target.id)
+        runCatching {
+            for (name in listOfNotNull(sticker.file, sticker.sound)) {
+                val from = File(source, name)
+                val to = File(dest, name)
+                if (!from.renameTo(to)) {
+                    from.copyTo(to, overwrite = true)
+                    from.delete()
+                }
+            }
+        }.onFailure { return showNotice(getString(R.string.save_error)) }
+
+        val fresh = store.get(target.id) ?: return
+        store.save(fresh.copy(version = fresh.version + 1, stickers = fresh.stickers + sticker))
+        if (fresh.stickers.isEmpty()) refreshTray(dest, sticker)
+
+        val rest = pack.stickers - sticker
+        animateGrid {
+            pack = pack.copy(version = pack.version + 1, stickers = rest)
+            store.save(pack)
+            if (index == 0) refreshTray(source, rest.firstOrNull())
+            refresh()
+        }
+        showNotice(getString(R.string.moved_to, target.name))
+    }
+
+    /** Troca o emoji de uma figurinha; a versão sobe para o WhatsApp reler o pacote. */
+    private fun setEmoji(sticker: Sticker, emoji: String) {
+        val stickers = pack.stickers.map { if (it == sticker) it.copy(emojis = listOf(emoji)) else it }
+        pack = pack.copy(version = pack.version + 1, stickers = stickers)
+        store.save(pack)
         refresh()
     }
 
@@ -592,6 +931,11 @@ class PackActivity : ComponentActivity() {
     }
 
     private fun showNotice(text: String) {
+        commitDelete()
+        showText(text)
+    }
+
+    private fun showText(text: String) {
         noticeView.removeCallbacks(hideNotice)
         noticeHiding = false
         noticeView.animate().cancel()

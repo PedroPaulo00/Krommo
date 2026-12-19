@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- selo "tem som" sobre a miniatura: alto-falante branco num círculo escuro, legível em qualquer figurinha -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:pathData="M12,12m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
+    <path android:fillColor="#123A25" android:pathData="M12,12m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+    <path android:fillColor="#FFFFFF" android:pathData="M5.5,9.8v4.4h2.9l3.8,3.6V6.2L8.4,9.8z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:pathData="M14.6,9.4a3.8,3.8 0,0 1,0 5.2M16.8,7.2a6.8,6.8 0,0 1,0 9.6" />
+</vector>

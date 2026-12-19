@@ -36,7 +36,8 @@ class PackStore(context: Context) {
                     val emojis = s.getJSONArray("emojis")
                     Sticker(
                         s.getString("file"),
-                        List(emojis.length()) { emojis.getString(it) },
+                        // as figurinhas antigas guardaram 🙂 como padrão
+                        List(emojis.length()) { emojis.getString(it) }.map { e -> if (e == "🙂") StickerProvider.EMOJI else e },
                         if (s.has("sound")) s.getString("sound") else null,
                     )
                 },

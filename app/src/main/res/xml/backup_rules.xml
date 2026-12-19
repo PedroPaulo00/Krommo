@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup automático do Android (Google): pacotes e aparência. Limite do Android: 25 MB por app. -->
+<full-backup-content>
+    <include domain="file" path="stickers" />
+    <include domain="sharedpref" path="aparencia.xml" />
+</full-backup-content>

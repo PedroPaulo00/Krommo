@@ -17,7 +17,23 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
+
+/** Velocidade (0,5x a 2x), reverso e ida e volta aplicados ao trecho. */
+data class Effects(val speed: Float = 1f, val reverse: Boolean = false, val boomerang: Boolean = false) {
+    private val loops get() = if (boomerang) 2 else 1
+
+    /** Quanto dura a figurinha para [input] segundos de vídeo. */
+    fun outputSeconds(input: Double) = input / speed * loops
+
+    /** Maior trecho de vídeo cuja saída ainda cabe nos 9,9 s do WhatsApp. */
+    fun maxInputSeconds() = floor(Converter.MAX_CLIP_TENTHS * speed / loops.toDouble()) / 10.0
+
+    /** Quantas vezes o trecho é tocado (para contar quadros). */
+    val repeats get() = loops
+}
 
 object Converter {
     const val STICKER_SIZE = 512
@@ -116,16 +132,6 @@ object Converter {
         return info.duration?.toDoubleOrNull() ?: 0.0
     }
 
-    /** O quadro no instante [start], recortado em [region] (ou no centro), em PNG size x size. */
-    fun extractFrame(input: File, start: Double, size: Int, png: File, region: CropRegion? = null) {
-        png.delete()
-        ffmpeg(
-            "-ss", seconds(start), "-i", input.path,
-            "-frames:v", "1", "-update", "1", "-vf", "${square(region)},scale=$size:$size", png.path,
-        )
-        check(png.length() > 0)
-    }
-
     /** O quadro inteiro no instante [start], com no máximo 1024 px de lado, para escolher o recorte. */
     fun extractPreview(input: File, start: Double, png: File) {
         png.delete()
@@ -138,14 +144,36 @@ object Converter {
         check(png.length() > 0)
     }
 
+    /** Filtros de vídeo dos efeitos, depois do corte e da escala (o reverso guarda todos os quadros). */
+    private fun effectFilter(fx: Effects, fps: Int): String {
+        var f = ""
+        if (fx.reverse) f += ",reverse"
+        if (fx.boomerang) f += ",split[a][b];[b]reverse[r];[a][r]concat=n=2:v=1:a=0"
+        if (fx.speed != 1f) f += ",setpts=PTS/${factor(fx.speed)}"
+        if (fx.speed > 1f) f += ",fps=$fps" // acelerado: descarta o excesso de quadros
+        return f
+    }
+
+    private fun audioEffects(fx: Effects): String {
+        var f = ""
+        if (fx.reverse) f += ",areverse,asetpts=N/SR/TB"
+        if (fx.boomerang) f += ",asplit[a][b];[b]areverse,asetpts=N/SR/TB[r];[a][r]concat=n=2:v=0:a=1"
+        if (fx.speed != 1f) f += ",atempo=${factor(fx.speed)}"
+        return f
+    }
+
+    private fun factor(value: Float) = String.format(Locale.US, "%.2f", value)
+
     /**
      * WebP animado 512x512 (o som vai à parte, em [saveSound]), piorando fps/qualidade até caber em 500 KB.
+     * [layers] é um PNG 512x512 transparente com os textos e emojis, desenhado por cima de todos os quadros.
      * Demora: chamar fora da thread principal.
      */
     fun saveAnimation(
-        input: File, start: Double, duration: Double, file: File, region: CropRegion?,
+        input: File, start: Double, wanted: Double, file: File, region: CropRegion?, fx: Effects, layers: File?,
         cancelled: AtomicBoolean, onAttempt: (Int) -> Unit,
     ) {
+        val duration = min(wanted, fx.maxInputSeconds())
         var step = 0
         var attempt = 0
         while (step < ATTEMPTS.size) {
@@ -155,15 +183,19 @@ object Converter {
             var filter = "fps=$fps,${square(region)},scale=$side:$side"
             // com resolução interna menor a imagem fica mais suave, mas a saída continua 512x512
             if (side != STICKER_SIZE) filter += ",scale=$STICKER_SIZE:$STICKER_SIZE"
+            filter += effectFilter(fx, fps) + ",format=yuva420p"
+            // depois dos efeitos e da escala: o texto fica parado, e nítido mesmo em resolução menor
+            if (layers != null) filter = "[0:v]$filter[v];[v][1:v]overlay=0:0,format=yuva420p"
+            val overlay = if (layers != null) arrayOf("-i", layers.path) else emptyArray()
             // O libwebp_anim guarda só o que muda entre quadros: ótimo para GIF e fundo parado, mas em
             // qualidade baixa deixa blocos "fantasma". Por isso só na primeira tentativa; nas outras,
             // quadros inteiros.
             val whole = step > 0
             ffmpeg(
-                "-ss", seconds(start), "-t", seconds(duration), "-i", input.path,
-                "-an", "-vf", "$filter,format=yuva420p",
+                "-ss", seconds(start), "-t", seconds(duration), "-i", input.path, *overlay,
+                "-an", if (layers != null) "-filter_complex" else "-vf", filter,
                 // nunca arredonda para além do trecho pedido
-                "-frames:v", "${max(2, (duration * fps).toInt())}",
+                "-frames:v", "${max(2, (duration * fps * fx.repeats / max(1f, fx.speed)).toInt())}",
                 "-c:v", if (whole) "libwebp" else "libwebp_anim", "-quality", "$quality",
                 "-compression_level", if (whole) "6" else "4", "-loop", "0", file.path,
             )
@@ -182,14 +214,16 @@ object Converter {
      * O áudio do mesmo trecho em .m4a mono, com volume normalizado e sem edit list
      * (o WhatsApp recusa o pacote inteiro se houver). Devolve false se não houver faixa de áudio.
      */
-    fun saveSound(input: File, start: Double, duration: Double, file: File): Boolean {
+    fun saveSound(input: File, start: Double, wanted: Double, file: File, fx: Effects): Boolean {
+        val duration = min(wanted, fx.maxInputSeconds())
         val info = checkNotNull(FFprobeKit.getMediaInformation(input.path).mediaInformation)
         if (info.streams.none { it.type == "audio" }) return false
         ffmpeg(
             "-ss", seconds(start), "-t", seconds(duration), "-i", input.path,
             "-vn", "-sn", "-dn", "-ac", "1",
+            // os efeitos vêm por último: depois do atempo o loudnorm perde o fim do som
             // o aresample preenche buracos que o loudnorm pode deixar no começo
-            "-af", "loudnorm,aresample=48000:async=1:first_pts=0",
+            "-af", "loudnorm,aresample=48000:async=1:first_pts=0${audioEffects(fx)}",
             "-c:a", "aac", "-b:a", "64k", "-use_editlist", "0", "-map_metadata", "-1", file.path,
         )
         // 10 s a 64 kbps dão ~80 KB; a checagem só barra uma saída inesperada
@@ -227,7 +261,7 @@ object Converter {
     }
 
     /** Cabeçalho VP8X com o bit de animação ligado. */
-    private fun isAnimated(webp: File): Boolean {
+    fun isAnimated(webp: File): Boolean {
         val header = ByteArray(21)
         webp.inputStream().use { if (it.read(header) < header.size) return false }
         return String(header, 12, 4) == "VP8X" && header[20].toInt() and 0x02 != 0

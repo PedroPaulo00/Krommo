@@ -72,6 +72,17 @@
         <item name="android:textColor">@color/button_text_secondary</item>
     </style>
 
+    <!-- ferramentas da edição: menores, numa fileira que rola -->
+    <style name="Button.Tool" parent="Button.Secondary">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:minWidth">72dp</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
     <style name="Button.Danger" parent="Button">
         <item name="android:background">@drawable/button_danger</item>
     </style>
