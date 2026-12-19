@@ -47,8 +47,9 @@
     <string name="sticker_number">Figurinha %1$d</string>
     <string name="crop_title">Recortar foto</string>
     <string name="crop_help">Arraste para mover. Use dois dedos para aproximar.</string>
+    <string name="stretch">Esticar para 1:1 (sem cortar)</string>
     <string name="trim_title">Escolher trecho</string>
-    <string name="trim_help">A prévia mostra o primeiro quadro, já cortado no centro.</string>
+    <string name="trim_help">Arraste a imagem para escolher a área; dois dedos aproximam. As barras escolhem o trecho.</string>
     <string name="seconds_value">%1$.1f s</string>
     <string name="preparing">Preparando…</string>
     <string name="attempt">Tentativa %1$d de até %2$d</string>

@@ -34,7 +34,15 @@ object Converter {
     private const val MAX_SOURCE_SIDE = 2048
 
     // recorte quadrado central
-    private const val SQUARE = "crop='min(iw,ih)':'min(iw,ih)'"
+    private const val CENTER = "crop='min(iw,ih)':'min(iw,ih)'"
+
+    /** Filtro do recorte escolhido (frações da imagem, então vale para qualquer resolução); null = centro. */
+    private fun square(region: CropRegion?): String {
+        if (region == null) return CENTER
+        fun f(v: Float) = String.format(Locale.US, "%.5f", v)
+        return "crop='max(2,round(iw*${f(region.w)}))':'max(2,round(ih*${f(region.h)}))'" +
+            ":'iw*${f(region.x)}':'ih*${f(region.y)}'"
+    }
 
     // (fps, qualidade, resolução interna), da melhor para a pior
     private val ATTEMPTS = listOf(
@@ -108,12 +116,24 @@ object Converter {
         return info.duration?.toDoubleOrNull() ?: 0.0
     }
 
-    /** O quadro no instante [start], recortado no centro, em PNG size x size. */
-    fun extractFrame(input: File, start: Double, size: Int, png: File) {
+    /** O quadro no instante [start], recortado em [region] (ou no centro), em PNG size x size. */
+    fun extractFrame(input: File, start: Double, size: Int, png: File, region: CropRegion? = null) {
         png.delete()
         ffmpeg(
             "-ss", seconds(start), "-i", input.path,
-            "-frames:v", "1", "-update", "1", "-vf", "$SQUARE,scale=$size:$size", png.path,
+            "-frames:v", "1", "-update", "1", "-vf", "${square(region)},scale=$size:$size", png.path,
+        )
+        check(png.length() > 0)
+    }
+
+    /** O quadro inteiro no instante [start], com no máximo 1024 px de lado, para escolher o recorte. */
+    fun extractPreview(input: File, start: Double, png: File) {
+        png.delete()
+        ffmpeg(
+            "-ss", seconds(start), "-i", input.path,
+            "-frames:v", "1", "-update", "1",
+            "-vf", "scale='min(1024,iw)':'min(1024,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+            png.path,
         )
         check(png.length() > 0)
     }
@@ -123,7 +143,7 @@ object Converter {
      * Demora: chamar fora da thread principal.
      */
     fun saveAnimation(
-        input: File, start: Double, duration: Double, file: File,
+        input: File, start: Double, duration: Double, file: File, region: CropRegion?,
         cancelled: AtomicBoolean, onAttempt: (Int) -> Unit,
     ) {
         var step = 0
@@ -132,7 +152,7 @@ object Converter {
             val (fps, quality, side) = ATTEMPTS[step]
             check(!cancelled.get())
             onAttempt(++attempt)
-            var filter = "fps=$fps,$SQUARE,scale=$side:$side"
+            var filter = "fps=$fps,${square(region)},scale=$side:$side"
             // com resolução interna menor a imagem fica mais suave, mas a saída continua 512x512
             if (side != STICKER_SIZE) filter += ",scale=$STICKER_SIZE:$STICKER_SIZE"
             // O libwebp_anim guarda só o que muda entre quadros: ótimo para GIF e fundo parado, mas em

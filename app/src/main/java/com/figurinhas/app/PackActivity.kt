@@ -17,6 +17,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.Button
+import android.widget.CompoundButton
 import android.widget.GridView
 import android.widget.ImageView
 import android.widget.SeekBar
@@ -40,7 +41,7 @@ class PackActivity : ComponentActivity() {
     private val cropView by lazy { findViewById<CropView>(R.id.cropView) }
     private val cropScreen by lazy { findViewById<View>(R.id.cropScreen) }
     private val trimScreen by lazy { findViewById<View>(R.id.trimScreen) }
-    private val preview by lazy { findViewById<ThumbView>(R.id.preview) }
+    private val preview by lazy { findViewById<CropView>(R.id.preview) }
     private val startBar by lazy { findViewById<SeekBar>(R.id.startBar) }
     private val durationBar by lazy { findViewById<SeekBar>(R.id.durationBar) }
     private val trimStatus by lazy { findViewById<TextView>(R.id.trimStatus) }
@@ -147,6 +148,7 @@ class PackActivity : ComponentActivity() {
             override fun onStartTrackingTouch(bar: SeekBar) {}
             override fun onStopTrackingTouch(bar: SeekBar) = loadPreview()
         }
+        findViewById<CompoundButton>(R.id.stretch).setOnCheckedChangeListener { _, checked -> preview.stretch = checked }
         startBar.setOnSeekBarChangeListener(onSeek)
         durationBar.setOnSeekBarChangeListener(onSeek)
         refresh()
@@ -389,7 +391,8 @@ class PackActivity : ComponentActivity() {
         durationBar.progress = durationBar.max
         startBar.progress = 0
         updateTrim()
-        preview.loaded(null)
+        preview.setImage(null)
+        findViewById<CompoundButton>(R.id.stretch).isChecked = false
         hideNotice.run()
         showScreen(trimScreen)
         loadPreview()
@@ -406,15 +409,22 @@ class PackActivity : ComponentActivity() {
     private fun loadPreview() {
         val start = startTenths / 10.0
         val request = ++previewRequest
-        preview.loading()
+        preview.alpha = 0.45f
         worker.execute {
             if (request != previewRequest) return@execute
             val png = File(cacheDir, "preview.png")
             val frame = runCatching {
-                Converter.extractFrame(input, start, Converter.STICKER_SIZE, png)
+                Converter.extractPreview(input, start, png)
                 BitmapFactory.decodeFile(png.path)
             }.getOrNull()
-            runOnUiThread { if (request == previewRequest) preview.loaded(frame) }
+            runOnUiThread {
+                if (request != previewRequest) return@runOnUiThread
+                preview.alpha = 1f
+                if (frame != null) {
+                    // o primeiro quadro define a imagem; os seguintes mantêm o recorte já escolhido
+                    if (preview.region() == null) preview.setImage(frame) else preview.swapImage(frame)
+                }
+            }
         }
     }
 
@@ -425,6 +435,7 @@ class PackActivity : ComponentActivity() {
         setConverting(true)
         val start = startTenths / 10.0
         val duration = durationTenths / 10.0
+        val region = preview.region()
         val dir = store.dir(pack.id)
         val id = UUID.randomUUID().toString()
         val name = "$id.webp"
@@ -435,8 +446,8 @@ class PackActivity : ComponentActivity() {
             var sound: String? = null
             var note = R.string.saved_no_audio
             val failure = runCatching {
-                if (first) Converter.extractFrame(input, start, Converter.TRAY_SIZE, File(dir, "tray.png"))
-                Converter.saveAnimation(input, start, duration, File(dir, name), cancelled) { attempt ->
+                if (first) Converter.extractFrame(input, start, Converter.TRAY_SIZE, File(dir, "tray.png"), region)
+                Converter.saveAnimation(input, start, duration, File(dir, name), region, cancelled) { attempt ->
                     runOnUiThread {
                         if (!cancelled.get()) {
                             attempts.current = attempt
@@ -552,7 +563,7 @@ class PackActivity : ComponentActivity() {
         val intent = Intent("com.whatsapp.intent.action.ENABLE_STICKER_PACK")
             .putExtra("sticker_pack_id", pack.id)
             .putExtra("sticker_pack_authority", StickerProvider.authority(this))
-            .putExtra("sticker_pack_name", pack.name)
+            .putExtra("sticker_pack_name", StickerProvider.displayName(pack.name))
         val installed = listOf("com.whatsapp", "com.whatsapp.w4b").filter {
             Intent(intent).setPackage(it).resolveActivity(packageManager) != null
         }
@@ -574,7 +585,7 @@ class PackActivity : ComponentActivity() {
         // e só relê um pacote já adicionado se a versão mudar
         val updated = pack.copy(
             version = pack.version + 1,
-            stickers = pack.stickers + Sticker(file, listOf("🙂"), sound),
+            stickers = pack.stickers + Sticker(file, listOf(StickerProvider.EMOJI), sound),
         )
         store.save(updated)
         pack = updated

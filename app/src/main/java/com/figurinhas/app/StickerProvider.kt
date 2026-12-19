@@ -43,11 +43,10 @@ class StickerProvider : ContentProvider() {
                 "whatsapp_will_not_cache_stickers", "animated_sticker_pack",
             )
         )
-        val publisher = context!!.getString(R.string.app_name)
         packs.forEach {
             cursor.addRow(
                 arrayOf<Any>(
-                    it.id, it.name, publisher, TRAY_ICON, "", "", "", "", "", "",
+                    it.id, displayName(it.name), PUBLISHER, TRAY_ICON, "", "", "", "", "", "",
                     it.version.toString(), 0, if (it.animated) 1 else 0,
                 )
             )
@@ -58,7 +57,7 @@ class StickerProvider : ContentProvider() {
     private fun stickers(pack: Pack?): MatrixCursor {
         val cursor = MatrixCursor(arrayOf("sticker_file_name", "sticker_emoji", "sticker_sound_file_name"))
         pack?.stickers?.forEach {
-            cursor.addRow(arrayOf(it.file, it.emojis.joinToString(","), it.sound.orEmpty()))
+            cursor.addRow(arrayOf(it.file, EMOJI, it.sound.orEmpty()))
         }
         return cursor
     }
@@ -99,6 +98,15 @@ class StickerProvider : ContentProvider() {
 
     companion object {
         const val TRAY_ICON = "tray.png"
+
+        /** Emoji de todas as figurinhas. */
+        const val EMOJI = "👻"
+
+        private const val CREDIT = " | Criado com Krommo"
+        private const val PUBLISHER = "@pedropaulo.mp3"
+
+        /** Nome mostrado no WhatsApp: o pacote seguido do crédito (o limite dele é 128 caracteres). */
+        fun displayName(name: String) = name.take(128 - CREDIT.length) + CREDIT
 
         /** Igual ao android:authorities do manifesto. */
         fun authority(context: Context) = "${context.packageName}.stickerprovider"

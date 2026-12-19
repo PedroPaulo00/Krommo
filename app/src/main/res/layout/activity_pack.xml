@@ -237,7 +237,7 @@
                 android:text="@string/trim_help" />
         </LinearLayout>
 
-        <!-- prévia do quadro inicial, já com o corte central -->
+        <!-- quadro inicial: arrastar e aproximar escolhe a área recortada -->
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
@@ -246,14 +246,13 @@
             android:paddingTop="4dp"
             android:paddingEnd="16dp">
 
-            <com.figurinhas.app.ThumbView
+            <com.figurinhas.app.CropView
                 android:id="@+id/preview"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:layout_gravity="center"
-                android:background="@drawable/thumb"
-                android:importantForAccessibility="no"
-                android:scaleType="fitCenter" />
+                android:background="@color/surface_variant"
+                android:foreground="@drawable/frame" />
         </FrameLayout>
 
         <!-- o progresso ocupa o lugar das barras sem mudar a altura do card -->
@@ -317,6 +316,14 @@
                 <SeekBar
                     android:id="@id/durationBar"
                     style="@style/Slider" />
+
+                <Switch
+                    android:id="@+id/stretch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="48dp"
+                    android:text="@string/stretch" />
             </LinearLayout>
 
             <LinearLayout

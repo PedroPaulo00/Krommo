@@ -52,6 +52,45 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         reset()
     }
 
+    /** Troca a imagem por outra de mesma proporção (outro quadro do vídeo), mantendo o recorte. */
+    fun swapImage(image: Bitmap) {
+        val keep = cropRegion()
+        bitmap = image
+        reset()
+        if (keep != null) {
+            scale = (width / (keep.w * image.width)).coerceAtLeast(minScale())
+            x = -keep.x * image.width * scale
+            y = -keep.y * image.height * scale
+            update()
+        }
+    }
+
+    /** Esticar: a imagem inteira é achatada até virar um quadrado, sem cortar nada. */
+    var stretch = false
+        set(value) {
+            field = value
+            update()
+        }
+
+    /** A área que vai para a figurinha, em frações da imagem (0..1), independente da resolução do bitmap. */
+    fun region(): CropRegion? {
+        if (stretch && bitmap != null) return CropRegion(0f, 0f, 1f, 1f)
+        return cropRegion()
+    }
+
+    private fun cropRegion(): CropRegion? {
+        val b = bitmap ?: return null
+        if (width == 0) return null
+        val side = width / scale
+        val w = (side / b.width).coerceAtMost(1f)
+        val h = (side / b.height).coerceAtMost(1f)
+        return CropRegion(
+            (-x / scale / b.width).coerceIn(0f, 1f - w),
+            (-y / scale / b.height).coerceIn(0f, 1f - h),
+            w, h,
+        )
+    }
+
     /** O que está visível, em size x size. */
     fun crop(size: Int): Bitmap {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -74,6 +113,7 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (stretch) return true
         zoom.onTouchEvent(event)
         drag.onTouchEvent(event)
         return true
@@ -94,6 +134,11 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
     private fun update() {
         val b = bitmap ?: return
+        if (stretch) {
+            matrix.setScale(width.toFloat() / b.width, height.toFloat() / b.height)
+            invalidate()
+            return
+        }
         x = x.coerceIn(min(0f, width - b.width * scale), 0f)
         y = y.coerceIn(min(0f, height - b.height * scale), 0f)
         matrix.setScale(scale, scale)
@@ -101,3 +146,6 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         invalidate()
     }
 }
+
+/** Recorte quadrado em frações da imagem: canto (x, y) e lados w (da largura) e h (da altura). */
+data class CropRegion(val x: Float, val y: Float, val w: Float, val h: Float)
