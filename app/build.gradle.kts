@@ -10,8 +10,8 @@ android {
         applicationId = "com.figurinhas.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
         // o FFmpeg usado só existe para 64 bits
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }

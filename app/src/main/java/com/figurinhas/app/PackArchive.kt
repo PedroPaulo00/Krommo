@@ -77,7 +77,8 @@ object PackArchive {
         text("author.txt", "Krommo")
         File(dir, StickerProvider.TRAY_ICON).takeIf { it.exists() }?.let { file("tray.png", it) }
         val items = JSONArray()
-        pack.stickers.forEachIndexed { i, sticker ->
+        // as que ainda convertem não têm arquivo
+        pack.ready.forEachIndexed { i, sticker ->
             val webp = "%02d.webp".format(i + 1)
             file(webp, File(dir, sticker.file))
             val item = JSONObject().put("file", webp).put("emojis", JSONArray(sticker.emojis))

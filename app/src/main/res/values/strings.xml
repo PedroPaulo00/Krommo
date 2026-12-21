@@ -20,6 +20,16 @@
     <string name="save_error">Não foi possível salvar a figurinha</string>
     <string name="add_whatsapp">Adicionar ao WhatsApp</string>
     <string name="add_whatsapp_min">Adicionar ao WhatsApp (mínimo de 3)</string>
+    <plurals name="failed_stickers">
+        <item quantity="one">%d figurinha com erro: toque nela</item>
+        <item quantity="many">%d figurinhas com erro: toque nelas</item>
+        <item quantity="other">%d figurinhas com erro: toque nelas</item>
+    </plurals>
+    <plurals name="waiting_stickers">
+        <item quantity="one">Preparando %d figurinha…</item>
+        <item quantity="many">Preparando %d figurinhas…</item>
+        <item quantity="other">Preparando %d figurinhas…</item>
+    </plurals>
     <string name="no_whatsapp">WhatsApp não encontrado</string>
     <string name="whatsapp_rejected">O WhatsApp recusou o pacote: %1$s</string>
     <string name="delete">Excluir</string>
@@ -75,6 +85,24 @@
     <string name="no_stickers_animated">Adicione um vídeo ou GIF e escolha o trecho. São precisas 3 figurinhas para enviar ao WhatsApp.</string>
     <string name="sticker_number">Figurinha %1$d</string>
     <string name="sticker_number_sound">Figurinha %1$d, com som</string>
+    <string name="sticker_number_waiting">Figurinha %1$d, preparando</string>
+    <string name="sticker_number_failed">Figurinha %1$d, não foi possível converter</string>
+    <string name="job_queued">Na fila</string>
+    <string name="job_failed_short">Falhou</string>
+    <string name="job_attempt_short">%1$d/%2$d</string>
+    <string name="job_title">Preparando a figurinha</string>
+    <string name="job_title_failed">Não deu para converter</string>
+    <string name="job_waiting">Na fila: começa quando as anteriores terminarem.</string>
+    <string name="job_starting">Convertendo…</string>
+    <string name="job_help">Pode continuar usando o app. Ela precisa caber em 500 KB: se passar, tentamos de novo com um pouco menos de qualidade.</string>
+    <string name="job_failed_message">%1$s\n\nTente de novo ou escolha um trecho menor.</string>
+    <string name="job_stop">Parar e remover</string>
+    <string name="job_remove">Remover</string>
+    <string name="job_retry">Tentar de novo</string>
+    <string name="job_close">Fechar</string>
+    <string name="job_failed_notice">Uma figurinha não pôde ser convertida. Toque nela para tentar de novo.</string>
+    <string name="sticker_queued">Figurinha na fila. Escolha outro trecho.</string>
+    <string name="save_and_again">Salvar e cortar outro trecho</string>
     <string name="crop_title">Recortar foto</string>
     <string name="crop_help">Arraste para mover, dois dedos para aproximar. Toque num texto ou emoji para editar.</string>
     <string name="stretch">Esticar para 1:1 (sem cortar)</string>
@@ -83,8 +111,6 @@
     <string name="seconds_value">%1$.1f s</string>
     <string name="preparing">Preparando…</string>
     <string name="attempt">Tentativa %1$d de até %2$d</string>
-    <string name="converting_sound">Convertendo o som…</string>
-    <string name="converting_help">A figurinha precisa caber em 500 KB. Se passar, tentamos de novo com um pouco menos de qualidade.</string>
     <string name="tool_text">Texto</string>
     <string name="tool_emoji">Emoji</string>
     <string name="cut_background">Remover fundo</string>
@@ -116,9 +142,5 @@
     <string name="preview_light">Prévia no tema claro</string>
     <string name="preview_dark">Prévia no tema escuro</string>
     <string name="preview_static">%1$d KB</string>
-    <string name="preview_with_sound">%1$d KB, com som</string>
-    <string name="preview_no_audio">%1$d KB, sem som: o arquivo não tem áudio</string>
-    <string name="preview_sound_failed">%1$d KB, sem som: não foi possível converter o áudio</string>
     <string name="adjust">Ajustar</string>
-    <string name="save_and_again">Salvar e cortar outro trecho</string>
 </resources>

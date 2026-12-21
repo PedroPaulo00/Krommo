@@ -17,7 +17,6 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val store by lazy { PackStore(this) }
@@ -32,6 +31,13 @@ class MainActivity : ComponentActivity() {
     private val list by lazy { findViewById<ListView>(R.id.list) }
     private var shown = false
 
+    // figurinha que terminou de converter troca o quadro de prévia pela de verdade
+    // e o andamento das que ainda convertem aparece nas miniaturas
+    private val onJobs: () -> Unit = {
+        packs = store.all()
+        adapter.notifyDataSetChanged()
+    }
+
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Theming.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,6 +45,8 @@ class MainActivity : ComponentActivity() {
         setContentView(R.layout.activity_main)
         Theming.applyBackground(this)
         Theming.fadeIn(this)
+        Jobs.start(this)
+        Jobs.addListener(onJobs)
 
         list.emptyView = findViewById(R.id.empty)
         list.adapter = adapter
@@ -127,6 +135,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        Jobs.removeListener(onJobs)
         archive.close()
         sheet?.dismiss()
         super.onDestroy()
@@ -224,10 +233,12 @@ class MainActivity : ComponentActivity() {
 
             val thumbs = card.findViewById<ViewGroup>(R.id.thumbs)
             thumbs.visibility = if (pack.stickers.isEmpty()) View.GONE else View.VISIBLE
-            val dir = store.dir(pack.id)
             for (i in 0 until thumbs.childCount) {
                 val sticker = pack.stickers.getOrNull(i)
-                (thumbs.getChildAt(i) as ThumbView).show(sticker?.let { File(dir, it.file) }, sticker?.sound != null)
+                (thumbs.getChildAt(i) as ThumbView).apply {
+                    show(sticker?.let { store.thumb(pack.id, it) }, sticker?.sound != null)
+                    setJob(sticker?.pending == true, sticker?.let { Jobs.state(it) })
+                }
             }
             return card
         }
@@ -256,7 +267,7 @@ class MainActivity : ComponentActivity() {
     private fun askRename(pack: Pack) = showSheet(R.layout.sheet_name) {
         rename(pack.name) { name ->
             // o WhatsApp só relê o pacote se a versão mudar
-            store.save(pack.copy(name = name, version = pack.version + 1))
+            store.update(pack.id) { it.copy(name = name, version = it.version + 1) }
             animateChange { refresh() }
         }
     }
@@ -265,6 +276,7 @@ class MainActivity : ComponentActivity() {
         title(getString(R.string.delete_pack_title, pack.name))
         onClick(R.id.confirm, Haptics::warn) {
             animateRemoval(pack) {
+                Jobs.cancelPack(pack.id)
                 store.delete(pack.id)
                 refresh()
             }

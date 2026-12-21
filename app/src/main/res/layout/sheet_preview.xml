@@ -68,13 +68,6 @@
             android:layout_marginTop="12dp"
             android:textColor="@color/text_secondary" />
 
-        <TextView
-            android:id="@+id/again"
-            style="@style/SheetRow"
-            android:layout_marginTop="8dp"
-            android:text="@string/save_and_again"
-            android:visibility="gone" />
-
         <!-- os botões já têm 4dp de folga no próprio fundo -->
         <LinearLayout
             android:layout_width="match_parent"

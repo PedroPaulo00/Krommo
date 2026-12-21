@@ -92,6 +92,8 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         }
     }
 
+    val hasImage get() = bitmap != null
+
     /** Esticar: a imagem inteira é achatada até virar um quadrado, sem cortar nada. */
     var stretch = false
         set(value) {

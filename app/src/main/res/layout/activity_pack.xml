@@ -434,36 +434,16 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:textColor="@color/text_secondary" />
-                            </LinearLayout>
 
-                            <LinearLayout
-                                android:id="@+id/converting"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_gravity="center_vertical"
-                                android:orientation="vertical"
-                                android:visibility="invisible">
-
-                                <TextView
-                                    android:id="@+id/trimStatus"
-                                    style="@style/Text.Name"
+                                <Button
+                                    android:id="@+id/saveAgain"
+                                    style="@style/Button.Secondary"
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
-                                    android:accessibilityLiveRegion="polite" />
-
-                                <com.figurinhas.app.AttemptsBar
-                                    android:id="@+id/attempts"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="8dp"
-                                    android:layout_marginTop="12dp"
-                                    android:importantForAccessibility="no" />
-
-                                <TextView
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="12dp"
-                                    android:text="@string/converting_help"
-                                    android:textColor="@color/text_secondary" />
+                                    android:layout_marginStart="-4dp"
+                                    android:layout_marginTop="8dp"
+                                    android:layout_marginEnd="-4dp"
+                                    android:text="@string/save_and_again" />
                             </LinearLayout>
                         </FrameLayout>
                     </LinearLayout>

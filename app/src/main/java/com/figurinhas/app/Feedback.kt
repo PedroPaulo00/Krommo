@@ -42,7 +42,9 @@ fun Button.busy(text: Int) {
 }
 
 /** Volta do estado ocupado: habilitado e com o texto [text]. */
-fun Button.idle(text: Int) {
+fun Button.idle(text: Int) = idle(context.getString(text))
+
+fun Button.idle(text: CharSequence) {
     (getTag(R.id.busy_pulse) as ObjectAnimator?)?.cancel()
     alpha = 1f
     isEnabled = true

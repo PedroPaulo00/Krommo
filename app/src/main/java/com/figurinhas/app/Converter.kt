@@ -10,13 +10,14 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import com.arthenica.ffmpegkit.FFmpegKit
+import com.arthenica.ffmpegkit.FFmpegKitConfig
+import com.arthenica.ffmpegkit.FFmpegSession
 import com.arthenica.ffmpegkit.FFprobeKit
 import com.arthenica.ffmpegkit.ReturnCode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -33,6 +34,28 @@ data class Effects(val speed: Float = 1f, val reverse: Boolean = false, val boom
 
     /** Quantas vezes o trecho é tocado (para contar quadros). */
     val repeats get() = loops
+}
+
+/**
+ * Cancela só a conversão dona dela: [FFmpegKit.cancel] sem id pararia também as outras (a fila e a prévia
+ * do trecho rodam ao mesmo tempo).
+ */
+class Cancel {
+    @Volatile var cancelled = false
+        private set
+    @Volatile private var session: Long? = null
+
+    fun cancel() {
+        cancelled = true
+        session?.let { FFmpegKit.cancel(it) }
+    }
+
+    /** Chamado pelo [Converter] antes de cada comando. */
+    fun attach(id: Long) {
+        session = id
+        // cancelou entre a checagem e o começo do comando
+        if (cancelled) FFmpegKit.cancel(id)
+    }
 }
 
 object Converter {
@@ -171,14 +194,14 @@ object Converter {
      */
     fun saveAnimation(
         input: File, start: Double, wanted: Double, file: File, region: CropRegion?, fx: Effects, layers: File?,
-        cancelled: AtomicBoolean, onAttempt: (Int) -> Unit,
+        cancel: Cancel, onAttempt: (Int) -> Unit,
     ) {
         val duration = min(wanted, fx.maxInputSeconds())
         var step = 0
         var attempt = 0
         while (step < ATTEMPTS.size) {
             val (fps, quality, side) = ATTEMPTS[step]
-            check(!cancelled.get())
+            check(!cancel.cancelled) { "Cancelada" }
             onAttempt(++attempt)
             var filter = "fps=$fps,${square(region)},scale=$side:$side"
             // com resolução interna menor a imagem fica mais suave, mas a saída continua 512x512
@@ -192,6 +215,7 @@ object Converter {
             // quadros inteiros.
             val whole = step > 0
             ffmpeg(
+                cancel,
                 "-ss", seconds(start), "-t", seconds(duration), "-i", input.path, *overlay,
                 "-an", if (layers != null) "-filter_complex" else "-vf", filter,
                 // nunca arredonda para além do trecho pedido
@@ -214,11 +238,12 @@ object Converter {
      * O áudio do mesmo trecho em .m4a mono, com volume normalizado e sem edit list
      * (o WhatsApp recusa o pacote inteiro se houver). Devolve false se não houver faixa de áudio.
      */
-    fun saveSound(input: File, start: Double, wanted: Double, file: File, fx: Effects): Boolean {
+    fun saveSound(input: File, start: Double, wanted: Double, file: File, fx: Effects, cancel: Cancel): Boolean {
         val duration = min(wanted, fx.maxInputSeconds())
         val info = checkNotNull(FFprobeKit.getMediaInformation(input.path).mediaInformation)
         if (info.streams.none { it.type == "audio" }) return false
         ffmpeg(
+            cancel,
             "-ss", seconds(start), "-t", seconds(duration), "-i", input.path,
             "-vn", "-sn", "-dn", "-ac", "1",
             // os efeitos vêm por último: depois do atempo o loudnorm perde o fim do som
@@ -231,8 +256,13 @@ object Converter {
         return true
     }
 
-    private fun ffmpeg(vararg args: String) {
-        val session = FFmpegKit.executeWithArguments(arrayOf("-y", *args))
+    private fun ffmpeg(vararg args: String) = ffmpeg(null, *args)
+
+    private fun ffmpeg(cancel: Cancel?, vararg args: String) {
+        val session = FFmpegSession.create(arrayOf("-y", *args))
+        cancel?.attach(session.sessionId)
+        FFmpegKitConfig.ffmpegExecute(session)
+        check(cancel?.cancelled != true) { "Cancelada" }
         check(ReturnCode.isSuccess(session.returnCode)) { "Falha ao converter o vídeo" }
     }
 

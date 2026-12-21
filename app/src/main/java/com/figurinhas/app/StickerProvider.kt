@@ -56,7 +56,8 @@ class StickerProvider : ContentProvider() {
 
     private fun stickers(pack: Pack?): MatrixCursor {
         val cursor = MatrixCursor(arrayOf("sticker_file_name", "sticker_emoji", "sticker_sound_file_name"))
-        pack?.stickers?.forEach {
+        // as que ainda convertem ficam de fora (o app só oferece o pacote ao WhatsApp sem nenhuma)
+        pack?.ready?.forEach {
             cursor.addRow(arrayOf(it.file, it.emojis.ifEmpty { listOf(EMOJI) }.joinToString(","), it.sound.orEmpty()))
         }
         return cursor
@@ -68,7 +69,7 @@ class StickerProvider : ContentProvider() {
         val pack = store.get(path[1]) ?: throw FileNotFoundException("$uri")
         // só entrega arquivos que constam no pacote, nunca um caminho qualquer
         val name = path[2]
-        if (name != TRAY_ICON && pack.stickers.none { it.file == name || it.sound == name }) throw FileNotFoundException("$uri")
+        if (name != TRAY_ICON && pack.ready.none { it.file == name || it.sound == name }) throw FileNotFoundException("$uri")
         return ParcelFileDescriptor.open(File(store.dir(pack.id), name), ParcelFileDescriptor.MODE_READ_ONLY)
     }
 

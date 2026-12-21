@@ -6,6 +6,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.os.Build
@@ -14,6 +18,7 @@ import android.os.Looper
 import android.util.AttributeSet
 import android.util.LruCache
 import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
 import android.widget.AbsListView
 import android.widget.ImageView
 import androidx.annotation.RequiresApi
@@ -56,8 +61,109 @@ class ThumbView(context: Context, attrs: AttributeSet?) : ImageView(context, att
     private val soundBadge by lazy { context.getDrawable(R.drawable.ic_sound)!! }
     private var hasSound = false
 
+    // --- figurinha ainda convertendo (ver [Jobs]) ---
+    private var pending = false
+    private var job: Jobs.State? = null // null com [pending] = na fila (a fila ainda retomando)
+    private var spin = 0f
+    private val spinner = ValueAnimator.ofFloat(0f, 360f).apply {
+        duration = 1100
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            spin = it.animatedValue as Float
+            invalidate()
+        }
+    }
+    private val veil = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        color = Color.WHITE
+    }
+    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+        // fonte de recurso só existe no Android 8+; antes, a negrito do sistema
+        typeface = if (Build.VERSION.SDK_INT >= 26) resources.getFont(R.font.bricolage_bold) else Typeface.DEFAULT_BOLD
+    }
+    private val arc = RectF()
+
+    /** Figurinha [pending]: véu com o andamento ([state]) por cima do quadro de prévia. */
+    fun setJob(pending: Boolean, state: Jobs.State?) {
+        if (this.pending == pending && job == state) return
+        this.pending = pending
+        job = if (pending) state else null
+        updateSpinner()
+        invalidate()
+    }
+
+    private val running get() = pending && job?.status == Jobs.Status.RUNNING
+
+    private fun updateSpinner() {
+        val animations = Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
+        if (running && isAttachedToWindow && animations) {
+            if (!spinner.isStarted) spinner.start()
+        } else {
+            spinner.cancel()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateSpinner()
+    }
+
+    override fun onDetachedFromWindow() {
+        spinner.cancel()
+        super.onDetachedFromWindow()
+    }
+
+    private fun drawJob(canvas: Canvas) {
+        val density = resources.displayMetrics.density
+        val failed = job?.status == Jobs.Status.FAILED
+        veil.color = if (failed) Color.argb(160, 110, 20, 20) else Color.argb(120, 0, 0, 0)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), veil)
+        val cx = width / 2f
+        val cy = height / 2f
+        val radius = width * 0.2f
+        val small = width < 72 * density // miniaturas do cartão: só o símbolo
+        val textSize = (width * 0.13f).coerceIn(10 * density, 14 * density)
+        ring.strokeWidth = (width * 0.035f).coerceIn(2 * density, 4 * density)
+        arc.set(cx - radius, cy - radius, cx + radius, cy + radius)
+        fun centered(text: String, size: Float, y: Float) {
+            label.textSize = size
+            canvas.drawText(text, cx, y - (label.descent() + label.ascent()) / 2, label)
+        }
+        val below = cy + radius + textSize * 1.3f
+        when {
+            failed -> {
+                ring.alpha = 255
+                canvas.drawOval(arc, ring)
+                centered("!", radius * 1.2f, cy)
+                if (!small) centered(context.getString(R.string.job_failed_short), textSize, below)
+            }
+            job?.status == Jobs.Status.RUNNING -> {
+                ring.alpha = 70
+                canvas.drawOval(arc, ring)
+                ring.alpha = 255
+                canvas.drawArc(arc, spin - 90, 100f, false, ring)
+                val attempt = job?.attempt ?: 0
+                if (!small && attempt > 0) {
+                    centered(context.getString(R.string.job_attempt_short, attempt, Converter.maxAttempts), textSize, below)
+                }
+            }
+            else -> {
+                // na fila: anel parado e tracejado
+                ring.alpha = 150
+                for (i in 0 until 8) canvas.drawArc(arc, i * 45f, 22f, false, ring)
+                if (!small) centered(context.getString(R.string.job_queued), textSize, below)
+            }
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (pending) drawJob(canvas)
         if (!hasSound) return
         val density = resources.displayMetrics.density
         val size = (width * 0.26f).coerceIn(16 * density, 26 * density).toInt()
