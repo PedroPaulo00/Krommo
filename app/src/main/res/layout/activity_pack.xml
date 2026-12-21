@@ -305,6 +305,15 @@
                     android:background="@color/surface_variant"
                     android:foreground="@drawable/frame" />
 
+                <!-- o trecho tocando, por cima do quadro e por baixo dos textos -->
+                <com.figurinhas.app.SquareTextureView
+                    android:id="@+id/player"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:visibility="invisible" />
+
                 <com.figurinhas.app.OverlayView
                     android:id="@+id/clipLayers"
                     android:layout_width="match_parent"
@@ -341,6 +350,14 @@
                             <LinearLayout
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content">
+
+                                <Button
+                                    android:id="@+id/playClip"
+                                    style="@style/Button.Tool"
+                                    android:drawableStart="@drawable/ic_play"
+                                    android:drawablePadding="6dp"
+                                    android:drawableTint="@color/button_text_secondary"
+                                    android:text="@string/play_clip" />
 
                                 <Button
                                     android:id="@+id/clipText"

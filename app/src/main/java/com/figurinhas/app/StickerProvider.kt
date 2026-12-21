@@ -107,7 +107,7 @@ class StickerProvider : ContentProvider() {
         val EMOJI_CHOICES = listOf("👻", "😂", "😍", "😎", "🔥", "❤️", "😭", "🥳")
 
         private const val CREDIT = " | Criado com Krommo"
-        private const val PUBLISHER = "@pedropaulo.mp3"
+        private const val PUBLISHER = "dev by: @pedropaulo.mp3"
 
         /** Nome mostrado no WhatsApp: o pacote seguido do crédito (o limite dele é 128 caracteres). */
         fun displayName(name: String) = name.take(128 - CREDIT.length) + CREDIT

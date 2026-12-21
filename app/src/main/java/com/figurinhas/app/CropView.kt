@@ -94,6 +94,15 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
 
     val hasImage get() = bitmap != null
 
+    /** Chamado a cada mudança de posição, zoom ou imagem (o player acompanha). */
+    var onChange: (() -> Unit)? = null
+
+    /** Como a imagem é desenhada: matriz (pixels dela -> view) e o tamanho dela; null sem imagem. */
+    fun mapping(): Triple<Matrix, Int, Int>? {
+        val b = bitmap ?: return null
+        return Triple(Matrix(matrix), b.width, b.height)
+    }
+
     /** Esticar: a imagem inteira é achatada até virar um quadrado, sem cortar nada. */
     var stretch = false
         set(value) {
@@ -194,6 +203,7 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         if (stretch) {
             matrix.setScale(width.toFloat() / b.width, height.toFloat() / b.height)
             invalidate()
+            onChange?.invoke()
             return
         }
         if (loose) {
@@ -207,6 +217,7 @@ class CropView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
         matrix.setScale(scale, scale)
         matrix.postTranslate(x, y)
         invalidate()
+        onChange?.invoke()
     }
 
     private companion object {

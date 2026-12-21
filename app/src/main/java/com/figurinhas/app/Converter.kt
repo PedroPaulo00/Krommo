@@ -167,6 +167,17 @@ object Converter {
         check(png.length() > 0)
     }
 
+    /** Cópia que o player do Android sabe tocar, para assistir ao trecho (GIF e codecs raros). */
+    fun playable(input: File, mp4: File) {
+        mp4.delete()
+        ffmpeg(
+            "-i", input.path,
+            "-vf", "scale='trunc(min(720,iw)/2)*2':-2,format=yuv420p",
+            "-c:v", "mpeg4", "-q:v", "4", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", mp4.path,
+        )
+        check(mp4.length() > 0)
+    }
+
     /** Filtros de vídeo dos efeitos, depois do corte e da escala (o reverso guarda todos os quadros). */
     private fun effectFilter(fx: Effects, fps: Int): String {
         var f = ""

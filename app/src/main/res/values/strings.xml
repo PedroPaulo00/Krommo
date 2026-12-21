@@ -102,6 +102,10 @@
     <string name="job_close">Fechar</string>
     <string name="job_failed_notice">Uma figurinha não pôde ser convertida. Toque nela para tentar de novo.</string>
     <string name="sticker_queued">Figurinha na fila. Escolha outro trecho.</string>
+    <string name="play_clip">Assistir</string>
+    <string name="stop_clip">Parar</string>
+    <string name="play_preparing">Preparando…</string>
+    <string name="play_error">Não foi possível tocar este arquivo aqui, mas ele ainda pode virar figurinha.</string>
     <string name="save_and_again">Salvar e cortar outro trecho</string>
     <string name="crop_title">Recortar foto</string>
     <string name="crop_help">Arraste para mover, dois dedos para aproximar. Toque num texto ou emoji para editar.</string>

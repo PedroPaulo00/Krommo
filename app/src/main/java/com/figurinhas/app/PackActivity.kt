@@ -60,6 +60,13 @@ class PackActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val input by lazy { File(cacheDir, "input") }
 
+    // assistir ao trecho; [playable] é o [input] ou, se o player não o abre (GIF), uma cópia convertida
+    private val player by lazy {
+        ClipPlayer(findViewById(R.id.player), preview, onStopped = { updatePlayButton() }, onError = { playFallback() })
+    }
+    private var playable: File? = null
+    private var resumePlay = false
+
     // trecho escolhido, em décimos de segundo (as barras usam essa unidade)
     private var totalTenths = 0
     private var minTenths = 0
@@ -191,8 +198,20 @@ class PackActivity : ComponentActivity() {
 
         val onSeek = object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) = updateTrim()
-            override fun onStartTrackingTouch(bar: SeekBar) {}
-            override fun onStopTrackingTouch(bar: SeekBar) = loadPreview()
+            // tocando, para enquanto arrasta e recomeça do novo trecho ao soltar
+            override fun onStartTrackingTouch(bar: SeekBar) {
+                resumePlay = player.isPlaying
+                player.stop()
+            }
+            override fun onStopTrackingTouch(bar: SeekBar) {
+                loadPreview()
+                if (resumePlay) startPlay()
+                resumePlay = false
+            }
+        }
+        findViewById<View>(R.id.playClip).setOnClickListener {
+            Haptics.tap(it)
+            if (player.isPlaying) player.stop() else startPlay()
         }
         findViewById<CompoundButton>(R.id.stretch).setOnCheckedChangeListener { _, checked -> preview.stretch = checked }
         startBar.setOnSeekBarChangeListener(onSeek)
@@ -224,6 +243,11 @@ class PackActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         fitScreen()
+    }
+
+    override fun onPause() {
+        if (current === trimScreen) player.stop()
+        super.onPause()
     }
 
     override fun onStop() {
@@ -587,6 +611,8 @@ class PackActivity : ComponentActivity() {
                 // apagar antes: a fila pode estar usando o anterior pelo mesmo arquivo (link), e
                 // escrever por cima trocaria o vídeo dela
                 input.delete()
+                playable = null
+                File(cacheDir, PLAY_COPY).delete()
                 contentResolver.openInputStream(uri)!!.use { source ->
                     input.outputStream().use { source.copyTo(it) }
                 }
@@ -595,6 +621,45 @@ class PackActivity : ComponentActivity() {
             runOnUiThread {
                 add.idle(R.string.add_video)
                 if (total == null) showNotice(getString(R.string.open_error)) else openTrim(total)
+            }
+        }
+    }
+
+    private fun startPlay() {
+        val file = playable ?: input.also { playable = it }
+        player.play(file, startTenths / 10.0, durationTenths / 10.0, effects.speed)
+        updatePlayButton()
+    }
+
+    private fun updatePlayButton() {
+        val button = findViewById<Button>(R.id.playClip)
+        val playing = player.isPlaying
+        button.idle(if (playing) R.string.stop_clip else R.string.play_clip)
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(if (playing) R.drawable.ic_stop else R.drawable.ic_play, 0, 0, 0)
+    }
+
+    /** O player não abriu o arquivo: converte uma cópia que ele toca (uma vez por vídeo) e tenta de novo. */
+    private fun playFallback() {
+        val button = findViewById<Button>(R.id.playClip)
+        if (playable !== input) {
+            button.idle(R.string.play_clip)
+            return showNotice(getString(R.string.play_error))
+        }
+        button.busy(R.string.play_preparing)
+        val copy = File(cacheDir, PLAY_COPY)
+        val source = input
+        worker.execute {
+            val ok = runCatching { Converter.playable(source, copy) }.isSuccess
+            runOnUiThread {
+                if (current !== trimScreen || isDestroyed) return@runOnUiThread
+                if (ok) {
+                    playable = copy
+                    startPlay()
+                } else {
+                    playable = copy // não adianta tentar de novo
+                    button.idle(R.string.play_clip)
+                    showNotice(getString(R.string.play_error))
+                }
             }
         }
     }
@@ -611,6 +676,8 @@ class PackActivity : ComponentActivity() {
         findViewById<CompoundButton>(R.id.stretch).isChecked = false
         effects = Effects()
         clipLayers.clear()
+        player.stop(notify = false)
+        updatePlayButton()
         updateSaveAgain()
         hideNotice.run()
         showScreen(trimScreen)
@@ -750,6 +817,7 @@ class PackActivity : ComponentActivity() {
         speedBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
                 effects = effects.copy(speed = 0.5f + 0.25f * progress)
+                player.setSpeed(effects.speed)
                 speedValue.text = getString(R.string.speed_value, effects.speed)
                 updateTrim()
             }
@@ -768,6 +836,7 @@ class PackActivity : ComponentActivity() {
 
     private fun closeTrim() {
         if (current !== trimScreen) return
+        player.stop(notify = false)
         showScreen(null)
     }
 
@@ -1000,5 +1069,9 @@ class PackActivity : ComponentActivity() {
         noticeView.animate().alpha(1f).translationY(0f).setDuration(220)
             .setInterpolator(DecelerateInterpolator()).start()
         noticeView.postDelayed(hideNotice, 6000)
+    }
+
+    private companion object {
+        const val PLAY_COPY = "play.mp4"
     }
 }
