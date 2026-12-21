@@ -102,6 +102,16 @@
     <string name="job_close">Fechar</string>
     <string name="job_failed_notice">Uma figurinha não pôde ser convertida. Toque nela para tentar de novo.</string>
     <string name="sticker_queued">Figurinha na fila. Escolha outro trecho.</string>
+    <string name="about_title">Sobre o Krommo</string>
+    <string name="about_message">Versão %1$s\ndev by: @pedropaulo.mp3\n\nGerador de figurinhas para WhatsApp. Tudo é feito no próprio celular: o app não tem acesso à internet.</string>
+    <string name="about_source">Código-fonte no GitHub</string>
+    <string name="about_ffmpeg">FFmpeg e FFmpegKit (LGPL 3.0)</string>
+    <string name="about_ffmpeg_notice">O Krommo usa o FFmpeg e o FFmpegKit, sem modificações, como bibliotecas separadas, sob a licença GNU LGPL versão 3.0. O código-fonte deles está em %1$s. Abaixo, a LGPL 3.0 e a GPL 3.0, que ela complementa.</string>
+    <string name="about_ffmpeg_libs">Bibliotecas dentro do FFmpeg</string>
+    <string name="about_android">AndroidX e Kotlin (Apache 2.0)</string>
+    <string name="about_android_notice">AndroidX (The Android Open Source Project) e biblioteca padrão do Kotlin (JetBrains), sob a licença Apache 2.0.</string>
+    <string name="about_font">Fonte Bricolage Grotesque (OFL 1.1)</string>
+    <string name="about_mlkit">Remover fundo: termos do Google ML Kit</string>
     <string name="play_clip">Assistir</string>
     <string name="stop_clip">Parar</string>
     <string name="play_preparing">Preparando…</string>

@@ -3,13 +3,15 @@
   "subtitulo": "Gerador de figurinhas para WhatsApp",
   "resumo": "App Android que converte fotos, vídeos e GIFs em figurinhas do WhatsApp, incluindo animadas e com som, e adiciona o pacote direto ao WhatsApp.",
   "plataforma": "Android (Kotlin nativo)",
-  "tecnologias": ["Kotlin", "Android SDK", "FFmpegKit", "ContentProvider", "XML Views"],
+  "tecnologias": ["Kotlin", "Android SDK", "FFmpegKit", "Google ML Kit", "ContentProvider", "XML Views"],
   "destaques": [
     "Figurinhas estáticas, animadas e com som",
+    "Remoção de fundo, texto, emoji e efeitos de vídeo",
+    "Conversão em segundo plano, sem permissão de internet",
     "Compressão automática dentro dos limites do WhatsApp",
     "Tema claro e escuro com interface e animações próprias"
   ],
-  "versao": "0.1",
+  "versao": "0.9.0",
   "imagens": {
     "logo": "imagens/logo.png",
     "icone": "imagens/icone.png",

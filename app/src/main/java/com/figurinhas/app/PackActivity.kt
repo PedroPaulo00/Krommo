@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -64,6 +65,9 @@ class PackActivity : ComponentActivity() {
     private val player by lazy {
         ClipPlayer(findViewById(R.id.player), preview, onStopped = { updatePlayButton() }, onError = { playFallback() })
     }
+    // som da figurinha aberta na folha de opções
+    private var stickerSound: MediaPlayer? = null
+
     private var playable: File? = null
     private var resumePlay = false
 
@@ -247,7 +251,14 @@ class PackActivity : ComponentActivity() {
 
     override fun onPause() {
         if (current === trimScreen) player.stop()
+        stickerSound?.let { if (it.isPlaying) it.pause() }
         super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // voltou com a folha da figurinha aberta
+        if (sheet?.isShowing == true) stickerSound?.start()
     }
 
     override fun onStop() {
@@ -260,6 +271,8 @@ class PackActivity : ComponentActivity() {
         sheet?.dismiss()
         archive.close()
         commitDelete()
+        stickerSound?.release()
+        stickerSound = null
         Jobs.removeListener(onJobs)
         worker.shutdown()
         super.onDestroy()
@@ -847,7 +860,9 @@ class PackActivity : ComponentActivity() {
     private fun indexOf(sticker: Sticker) = pack.stickers.indexOfFirst { it.file == sticker.file }
 
     private fun askDelete(sticker: Sticker) = showSheet(R.layout.sheet_sticker) {
-        findViewById<ThumbView>(R.id.sticker).show(store.thumb(pack.id, sticker), sticker.sound != null)
+        val view = findViewById<ThumbView>(R.id.sticker)
+        sticker.sound?.let { playStickerSound(File(store.dir(pack.id), it), view, this) }
+        view.show(store.thumb(pack.id, sticker), sticker.sound != null)
         // seletor de emoji: tocar troca e fecha a folha
         val dialog = this
         val row = findViewById<LinearLayout>(R.id.emojis)
@@ -878,6 +893,25 @@ class PackActivity : ComponentActivity() {
         // um pacote já adicionado ao WhatsApp deixa de ser válido com menos de 3
         findViewById<View>(R.id.message).visibility = if (pack.stickers.size == 3) View.VISIBLE else View.GONE
         onClick(R.id.confirm, Haptics::warn) { delete(sticker) }
+    }
+
+    /** Toca o som em loop, junto com a animação, até a folha [sheet] fechar. */
+    private fun playStickerSound(file: File, view: ThumbView, sheet: Sheet) {
+        val sound = MediaPlayer()
+        val ready = runCatching {
+            sound.setDataSource(file.path)
+            sound.isLooping = true
+            sound.prepare()
+        }.onFailure { Log.w("Figurinhas", "som ilegível", it) }.isSuccess
+        if (!ready) return sound.release()
+        stickerSound = sound
+        var closed = false
+        view.onShown = { if (!closed) sound.start() }
+        sheet.setOnDismissListener {
+            closed = true
+            sound.release()
+            if (stickerSound === sound) stickerSound = null
+        }
     }
 
     /** A figurinha some com fade antes de a grade se reorganizar. */

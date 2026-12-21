@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
         val rows = findViewById<LinearLayout>(R.id.list)
         addRow(rows, getString(R.string.import_pack)) { archive.pickImport() }
         if (packs.isNotEmpty()) addRow(rows, getString(R.string.backup_all)) { archive.exportAll(store.all()) }
+        addRow(rows, getString(R.string.about_title)) { About.show(this@MainActivity, ::showSheet) }
     }
 
     private fun askSharedPack(uri: Uri, animated: Boolean) = showSheet(R.layout.sheet_move) {

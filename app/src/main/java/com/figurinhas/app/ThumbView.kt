@@ -172,6 +172,9 @@ class ThumbView(context: Context, attrs: AttributeSet?) : ImageView(context, att
         soundBadge.draw(canvas)
     }
 
+    /** Chamado quando a figurinha passa a aparecer (e a se mexer, se for animada): a hora de tocar o som. */
+    var onShown: (() -> Unit)? = null
+
     /** Sem figurinha o espaço fica vazio, para as outras manterem o tamanho. */
     fun show(sticker: File?, sound: Boolean = false) {
         visibility = if (sticker == null) INVISIBLE else VISIBLE
@@ -195,13 +198,14 @@ class ThumbView(context: Context, attrs: AttributeSet?) : ImageView(context, att
                 if (image != null) cache.put(sticker.path, image)
                 main.post { if (file == sticker) loaded(image, animate = true) }
             }
-            if (Build.VERSION.SDK_INT >= 28 && ValueAnimator.areAnimatorsEnabled()) {
-                val animation = animation(sticker) ?: return@execute
-                main.post {
-                    if (file != sticker) return@post
+            val animation = if (Build.VERSION.SDK_INT >= 28 && ValueAnimator.areAnimatorsEnabled()) animation(sticker) else null
+            main.post {
+                if (file != sticker) return@post
+                if (Build.VERSION.SDK_INT >= 28 && animation != null) {
                     setImageDrawable(animation)
                     if (!scrolling) animation.start() // fora da tela nada é desenhado, e a animação não avança
                 }
+                onShown?.invoke()
             }
         }
     }
