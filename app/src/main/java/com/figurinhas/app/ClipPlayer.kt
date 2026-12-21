@@ -40,6 +40,8 @@ class ClipPlayer(
     private var surface: Surface? = null
     private var request: Request? = null
     private var waiting = false // pediu para tocar, esperando a superfície
+    private var videoWidth = 0
+    private var videoHeight = 0
     private val handler = Handler(Looper.getMainLooper())
 
     // volta ao início do trecho ao passar do fim
@@ -97,6 +99,11 @@ class ClipPlayer(
         try {
             p.setDataSource(r.file.path)
             p.setSurface(s)
+            p.setOnVideoSizeChangedListener { _, w, h ->
+                videoWidth = w
+                videoHeight = h
+                syncTransform()
+            }
             p.setOnPreparedListener {
                 if (player !== p) return@setOnPreparedListener
                 syncTransform()
@@ -140,9 +147,16 @@ class ClipPlayer(
      */
     private fun syncTransform() {
         if (texture.width == 0) return
-        val (cropMatrix, w, h) = crop.mapping() ?: return
-        val m = Matrix(cropMatrix)
-        m.preScale(w.toFloat() / texture.width, h.toFloat() / texture.height)
+        val mapping = crop.mapping()
+        val m = if (mapping != null) {
+            val (cropMatrix, w, h) = mapping
+            Matrix(cropMatrix).apply { preScale(w.toFloat() / texture.width, h.toFloat() / texture.height) }
+        } else {
+            // o quadro de prévia ainda não chegou: centraliza e corta pelas proporções do vídeo
+            if (videoWidth == 0 || videoHeight == 0) return
+            val side = minOf(videoWidth, videoHeight).toFloat()
+            Matrix().apply { setScale(videoWidth / side, videoHeight / side, texture.width / 2f, texture.height / 2f) }
+        }
         texture.setTransform(m)
         texture.invalidate()
     }

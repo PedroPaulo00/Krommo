@@ -4,3 +4,8 @@ build/
 local.properties
 .idea/
 apk/
+
+# chaves de assinatura nunca vão para o repositório
+*.jks
+*.keystore
+keystore.properties

@@ -1,19 +1,48 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application") // AGP 9 já inclui o Kotlin
 }
 
+// Chave de assinatura fora do repositório (ver README). Sem ela, a release sai sem assinatura.
+val signing = File(System.getProperty("user.home"), ".krommo/keystore.properties")
+    .takeIf { it.exists() }
+    ?.let { file -> Properties().apply { file.inputStream().use { load(it) } } }
+
 android {
-    namespace = "com.figurinhas.app"
+    namespace = "com.figurinhas.app" // pacote do código; o do app instalado é o applicationId
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.figurinhas.app"
+        // não pode mudar depois do lançamento: seria outro app para o Android
+        applicationId = "com.pedropaulo.krommo"
         minSdk = 24
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.8"
-        // o FFmpeg usado só existe para 64 bits
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        versionCode = 9
+        versionName = "0.9.0"
+    }
+
+    signingConfigs {
+        if (signing != null) create("release") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPassword")
+        }
+    }
+
+    buildTypes {
+        debug {
+            // instala ao lado da versão oficial, sem misturar os dados
+            applicationIdSuffix = ".debug"
+            // o FFmpeg usado só existe para 64 bits; x86_64 é o do emulador
+            ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        }
+        release {
+            signingConfig = signingConfigs.findByName("release")
+            // celulares de 64 bits; os x86_64 são praticamente só emuladores
+            ndk { abiFilters += listOf("arm64-v8a") }
+        }
     }
 
     compileOptions {
