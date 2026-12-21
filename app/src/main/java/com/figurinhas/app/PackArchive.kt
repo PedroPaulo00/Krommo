@@ -1,5 +1,6 @@
 package com.figurinhas.app
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import org.json.JSONArray
 import org.json.JSONObject
@@ -202,7 +203,10 @@ object PackArchive {
                 }
                 Sticker(webp, item.emojis, sound)
             }
-            val tray = checkNotNull(BitmapFactory.decodeFile(File(dir, stickers.first().file).path)) { "Figurinha ilegível" }
+            // o Android 7/8 pode não abrir WebP animado: aí vale o ícone que veio no arquivo
+            val tray = BitmapFactory.decodeFile(File(dir, stickers.first().file).path)
+                ?: files["tray.png"]?.let(::smallImage)
+            checkNotNull(tray) { "Figurinha ilegível" }
             Converter.saveTrayIcon(tray, File(dir, StickerProvider.TRAY_ICON))
             val pack = Pack(id, name, animatedPack, 1, stickers)
             store.save(pack)
@@ -224,9 +228,20 @@ object PackArchive {
     /** WebP 512x512 dentro do limite de tamanho do WhatsApp. */
     private fun validSticker(file: File, animated: Boolean): Boolean {
         if (file.length() > if (animated) ANIMATION_MAX_BYTES else STICKER_MAX_BYTES) return false
+        val size = Converter.STICKER_SIZE
+        // animada pelo cabeçalho: o Android 7/8 pode não abri-la
+        if (animated) return Converter.canvasSize(file) == size to size
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
-        return bounds.outWidth == Converter.STICKER_SIZE && bounds.outHeight == Converter.STICKER_SIZE
+        return bounds.outWidth == size && bounds.outHeight == size
+    }
+
+    /** Imagem pequena (o ícone de 96 px); null se não abrir ou for grande demais. */
+    private fun smallImage(file: File): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        if (bounds.outWidth !in 1..1024 || bounds.outHeight !in 1..1024) return null
+        return BitmapFactory.decodeFile(file.path)
     }
 
     /** Copia até [limit] bytes; false se o item passar disso. */

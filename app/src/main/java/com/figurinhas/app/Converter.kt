@@ -307,4 +307,17 @@ object Converter {
         webp.inputStream().use { if (it.read(header) < header.size) return false }
         return String(header, 12, 4) == "VP8X" && header[20].toInt() and 0x02 != 0
     }
+
+    /**
+     * Largura e altura de um WebP com cabeçalho VP8X (todo animado tem), lidas do próprio cabeçalho:
+     * o BitmapFactory do Android 7/8 pode não abrir WebP animado. null se não for VP8X.
+     */
+    fun canvasSize(webp: File): Pair<Int, Int>? {
+        val header = ByteArray(30)
+        webp.inputStream().use { if (it.read(header) < header.size) return null }
+        if (String(header, 12, 4) != "VP8X") return null
+        fun int24(at: Int) = (header[at].toInt() and 0xFF) or
+            ((header[at + 1].toInt() and 0xFF) shl 8) or ((header[at + 2].toInt() and 0xFF) shl 16)
+        return int24(24) + 1 to int24(27) + 1
+    }
 }

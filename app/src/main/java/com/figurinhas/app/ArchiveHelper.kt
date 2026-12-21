@@ -33,13 +33,18 @@ class ArchiveHelper(
         if (uri != null) import(uri)
     }
 
+    // um pacote sem figurinha pronta geraria um arquivo que nem o próprio app importa
     fun export(pack: Pack) {
-        pending = { PackArchive.export(storeOf(), pack, it) }
-        saver.launch(PackArchive.safeName(pack.name) + PackArchive.EXTENSION)
+        val fresh = storeOf().get(pack.id) ?: return
+        if (fresh.ready.isEmpty()) return message(activity.getString(R.string.export_empty))
+        pending = { PackArchive.export(storeOf(), fresh, it) }
+        saver.launch(PackArchive.safeName(fresh.name) + PackArchive.EXTENSION)
     }
 
     fun exportAll(packs: List<Pack>) {
-        pending = { PackArchive.exportAll(storeOf(), packs, it) }
+        val withStickers = packs.filter { it.ready.isNotEmpty() }
+        if (withStickers.isEmpty()) return message(activity.getString(R.string.export_empty))
+        pending = { PackArchive.exportAll(storeOf(), withStickers, it) }
         saver.launch("Krommo-backup.zip")
     }
 

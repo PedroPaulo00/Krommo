@@ -65,6 +65,7 @@
     <string name="import_error">Não foi possível importar este arquivo</string>
     <string name="export_done">Arquivo salvo</string>
     <string name="export_error">Não foi possível salvar o arquivo</string>
+    <string name="export_empty">Ainda não há figurinhas prontas para exportar</string>
     <string name="delete_sticker_title">Opções da figurinha</string>
     <string name="delete_below_min">O pacote ficará com menos de 3 figurinhas. Se ele já está no WhatsApp, adicione outra antes de atualizar.</string>
     <string name="delete_pack_title">Excluir o pacote “%1$s”?</string>

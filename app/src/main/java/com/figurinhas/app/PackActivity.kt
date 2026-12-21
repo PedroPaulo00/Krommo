@@ -595,7 +595,10 @@ class PackActivity : ComponentActivity() {
             // o WhatsApp exige de 1 a 3 emojis por figurinha
             // e só relê um pacote já adicionado se a versão mudar
             val sticker = Sticker(file.name, listOf(StickerProvider.EMOJI))
-            pack = checkNotNull(store.update(pack.id) { it.copy(version = it.version + 1, stickers = it.stickers + sticker) })
+            // o WhatsApp recusa pacote com mais de 30
+            pack = checkNotNull(store.update(pack.id) {
+                if (it.stickers.size >= 30) null else it.copy(version = it.version + 1, stickers = it.stickers + sticker)
+            })
             if (pack.stickers.first() == sticker) refreshTray(dir, sticker)
         } catch (e: Exception) {
             Log.e("Figurinhas", "falha ao salvar", e)

@@ -258,16 +258,17 @@ object Jobs {
             sound?.delete()
             if (packDir.list().isNullOrEmpty()) packDir.delete() // o pacote foi apagado
         } else {
-            refreshTray(updated)
+            // o quadro de prévia serve de ícone se o Android não abrir o WebP animado (7/8)
+            refreshTray(updated, File(dir(id), FRAME).takeIf { updated.stickers.first().file == file.name })
         }
         dir(id).deleteRecursively()
     }
 
     /** O ícone do pacote vem da primeira figurinha; enquanto ela converte, fica o anterior. */
-    private fun refreshTray(pack: Pack) {
+    private fun refreshTray(pack: Pack, fallback: File? = null) {
         val first = pack.stickers.firstOrNull()?.takeIf { !it.pending } ?: return
         val dir = store.dir(pack.id)
-        BitmapFactory.decodeFile(File(dir, first.file).path)
+        (BitmapFactory.decodeFile(File(dir, first.file).path) ?: fallback?.let { BitmapFactory.decodeFile(it.path) })
             ?.let { Converter.saveTrayIcon(it, File(dir, StickerProvider.TRAY_ICON)) }
     }
 

@@ -255,6 +255,8 @@ class MainActivity : ComponentActivity() {
     private fun askNewPack(shared: Uri? = null, animatedHint: Boolean = false) = showSheet(R.layout.sheet_name) {
         val animated = findViewById<RadioButton>(R.id.typeAnimated)
         if (animatedHint) animated.isChecked = true
+        // compartilhado: o tipo vem do arquivo (foto num pacote animado ou vídeo num estático não abriria)
+        if (shared != null) findViewById<View>(R.id.typeGroup).visibility = View.GONE
         nameField("") { open(store.create(it, animated.isChecked), shared) }
     }
 
